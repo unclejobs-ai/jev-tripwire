@@ -1,7 +1,7 @@
 {
   "name": "open-adhd",
   "displayName": "open-adhd — Adaptive Harness",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Zero-dependency 4-layer adaptive harness (Aim · Decide · Hold · Deliver) with behavioral pattern detection, 2-tool local MCP, an isolated verifier agent, and 3 agentskills.io skills.",
   "repository": "https://github.com/unclejobs-ai/openadhd",
   "license": "MIT"

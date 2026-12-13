@@ -1,6 +1,6 @@
 {
   "name": "open-adhd",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "OpenAdhd — Aim · Decide · Hold · Deliver. A zero-dependency, 4-layer adaptive harness that helps scattered builders ship across 6 coding agents.",
   "type": "module",
   "bin": {
@@ -28,6 +28,7 @@
     "install.mjs",
     "README.md",
     "DESIGN.md",
+    "GUARDS.md",
     "PHILOSOPHY.md",
     "LICENSE"
   ],

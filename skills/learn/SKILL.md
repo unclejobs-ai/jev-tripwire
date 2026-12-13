@@ -5,7 +5,7 @@ license: MIT
 compatibility: "Requires Node >= 20"
 disable-model-invocation: true
 metadata:
-  version: "0.5.0"
+  version: "0.6.0"
 ---
 
 # /open-adhd:learn — predict first, one point at a time
