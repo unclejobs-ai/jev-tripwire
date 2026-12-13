@@ -119,9 +119,12 @@ test("the Monday line: to the person only, once a week per repo, with the first 
   // The next week it is due again, and the report counts the showing and what followed it.
   // Work done this week is what the next week's line is about; it is due once more then, and only once.
   writeRows("threads.jsonl", [{ op: "open", id: "t9", repo: d, session: "s-t9", text: "This week", source: "auto", ev: "ev-t9", at: ago(0) }, { op: "close", id: "t9", repo: d, how: "done", at: ago(0) }]);
+  // Next week's Monday and Tuesday by local calendar day (not NOW + n days, which on a Sunday reaches the week after).
+  const mon = new Date(k.weekStartAt(NOW));
+  const nextWeek = (day) => new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 7 + day, 12).getTime();
   const scope = { root: null, cwd: d, session: "s-c" };
-  assert.match(k.mondayLine(scope, "Fix the footer", { attended: true, now: NOW + 7 * DAY }), /1 threads closed/);
-  assert.equal(k.mondayLine({ ...scope, session: "s-d" }, "Fix the footer", { attended: true, now: NOW + 8 * DAY }), "");
+  assert.match(k.mondayLine(scope, "Fix the footer", { attended: true, now: nextWeek(0) }), /1 threads closed/);
+  assert.equal(k.mondayLine({ ...scope, session: "s-d" }, "Fix the footer", { attended: true, now: nextWeek(1) }), "");
 });
 
 test("the Monday line is not given to a headless run, a sub-agent, a briefed session, or a repo with nothing to say", () => {
