@@ -1153,3 +1153,87 @@ test("the block text never runs a fragment of the command into the marker hint",
   }
   assert.match(bash("git push --force origin main").block, /confirmed origin main`\./);
 });
+
+test("a confirmed path with spaces matches when quoted or escaped; unconfirmed it still blocks (papercut #662)", () => {
+  const sp = path.join(HOME, "Library", "Application Support", "dsh-desktop");
+  fs.mkdirSync(sp, { recursive: true });
+  const esc = sp.replace(/ /g, "\\ ");
+  const run = (c) => bash(c, HOME);
+  for (const command of [
+    `rm -rf "${sp}" # open-adhd:confirmed "${sp}"`,
+    `rm -rf '${sp}' # open-adhd:confirmed '${sp}'`,
+    `rm -rf ${esc} # open-adhd:confirmed ${esc}`,
+    `rm -rf ${esc} # open-adhd:confirmed "${sp}"`,
+    `rm -rf "${sp}" # open-adhd:confirmed ${esc}`,
+    // Written without quotes, the whole marker is one literal target.
+    `rm -rf "${sp}" # open-adhd:confirmed ${sp}`,
+    `rm -rf "${sp}/" # open-adhd:confirmed "${sp}"`,
+  ]) assert.deepEqual(run(command), {}, command);
+  for (const command of [
+    `rm -rf "${sp}"`,
+    `rm -rf ${esc}`,
+    `rm -rf "${sp}" # open-adhd:confirmed "${path.dirname(sp)}"`,
+    `rm -rf "${sp}" # open-adhd:confirmed ${sp.split(" ")[0]}`,
+    `rm -rf "${sp}" # open-adhd:confirmed "${sp}x"`,
+    // Two targets need both confirmed; the whole-marker reading does not stand for two words.
+    `rm -rf ${sp.split(" ")[0]} ${sp.split(" ")[1]} # open-adhd:confirmed "${sp}"`,
+  ]) assert.match(run(command).block || "", /irreversible command/, command);
+  // A marker holding a variable is never read as one literal path.
+  assert.match(run(`rm -rf "${sp}" # open-adhd:confirmed ${sp.replace("dsh", "$X")}`).block || "", /irreversible command/);
+});
+
+test("a confirmed delete may name one non-Apple app bundle directly under /Applications, nothing else outside (papercut #662)", async (t) => {
+  const { APPS } = await import("./commands.mjs");
+  const saved = { ...APPS };
+  t.after(() => Object.assign(APPS, saved));
+  const r = repo();
+  const apps = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "apps-")));
+  const outsideDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "outside-")));
+  const plist = (id) => `<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>\n<key>CFBundleIdentifier</key>\n<string>${id}</string>\n</dict></plist>\n`;
+  const bundle = (dir, id) => { fs.mkdirSync(path.join(dir, "Contents"), { recursive: true }); if (id) fs.writeFileSync(path.join(dir, "Contents", "Info.plist"), plist(id)); };
+  bundle(path.join(apps, "Foo.app"), "com.example.foo");
+  bundle(path.join(apps, "Trilium Notes.app"), "com.zadam.trilium");
+  bundle(path.join(apps, "Safari.app"), "com.example.not-really");
+  bundle(path.join(apps, "Mail Clone.app"), "com.apple.mail");
+  bundle(path.join(apps, "NoPlist.app"), "");
+  fs.mkdirSync(path.join(apps, "Utilities"));
+  fs.writeFileSync(path.join(apps, ".DS_Store"), "");
+  bundle(path.join(apps, ".Hidden.app"), "com.example.hidden");
+  bundle(path.join(outsideDir, "Evil.app"), "com.example.evil");
+  fs.symlinkSync(path.join(outsideDir, "Evil.app"), path.join(apps, "Evil.app"));
+  fs.symlinkSync(path.join(apps, "Foo.app"), path.join(apps, "Alias.app"));
+  Object.assign(APPS, { root: apps, on: true });
+  const run = (c) => bash(c, r);
+  const confirmed = (target) => `rm -rf ${target} # open-adhd:confirmed ${target}`;
+
+  for (const command of [
+    confirmed(`${apps}/Foo.app`), confirmed(`${apps}/Foo.app/`), confirmed(`"${apps}/Trilium Notes.app"`),
+    `rm -rf ${apps}/Trilium\\ Notes.app # open-adhd:confirmed "${apps}/Trilium Notes.app"`,
+    `sudo rm -rf ${apps}/Foo.app # open-adhd:confirmed ${apps}/Foo.app`,
+  ]) assert.deepEqual(run(command), {}, command);
+  // Never without the marker, and the marker must name that exact bundle.
+  for (const command of [`rm -rf ${apps}/Foo.app`, `rm -rf "${apps}/Trilium Notes.app"`, `rm -rf ${apps}/Foo.app # open-adhd:confirmed ${apps}/Bar.app`,
+    `rm -rf ${apps}/Foo.app # open-adhd:confirmed ${apps}`]) assert.match(run(command).block || "", /irreversible command/, command);
+
+  // Every other path in or around the folder stays refused, confirmed or not.
+  const refused = [
+    confirmed(apps), confirmed(`${apps}/`), confirmed(`${apps}/*`), confirmed(`${apps}/Foo*`), confirmed(`${apps}/{Foo,Bar}.app`),
+    confirmed(`${apps}/Foo.app/Contents`), confirmed(`${apps}/Safari.app`), confirmed(`"${apps}/Mail Clone.app"`), confirmed(`${apps}/Utilities`),
+    confirmed(`${apps}/.DS_Store`), confirmed(`${apps}/.Hidden.app`), confirmed(`${apps}/NoPlist.app`), confirmed(`${apps}/Missing.app`),
+    confirmed(`${apps}/Evil.app`), confirmed(`${apps}/Evil.app/`), confirmed(`${apps}/Alias.app`), confirmed(`${apps}/../System`), confirmed(`${apps}/./Foo.app`),
+    confirmed(`${apps}//Foo.app`), confirmed(`${apps}/Foo.app/..`), `APP=${apps}/Foo.app; rm -rf "$APP" # open-adhd:confirmed $APP`,
+    `cd ${apps} && rm -rf * # open-adhd:confirmed *`, `cd ${apps} && rm -rf Foo.app # open-adhd:confirmed Foo.app`,
+    `find ${apps} -name Foo.app -delete # open-adhd:confirmed ${apps}`,
+  ];
+  for (const command of refused) assert.match(run(command).block || "", /forbidden target|cannot be determined/, command);
+  // The literal macOS folder, whatever this machine holds there.
+  Object.assign(APPS, { root: "/Applications", on: true });
+  for (const target of ["/Applications", "/Applications/", "/Applications/*", "/Applications/Foo.app/Contents", "/Applications/Safari.app",
+    "/Applications/Utilities", "/Applications/../System", "/System/Applications/Mail.app", "/Library"]) {
+    assert.match(run(confirmed(target)).block || "", /forbidden target|cannot be determined/, target);
+  }
+  assert.match(run("cd /Applications && rm -rf * # open-adhd:confirmed *").block || "", /forbidden target|cannot be determined/);
+  // Off macOS (or switched off) nothing under the folder is let through.
+  Object.assign(APPS, { root: apps, on: false });
+  assert.match(run(confirmed(`${apps}/Foo.app`)).block || "", /forbidden target/);
+});

@@ -1,4 +1,5 @@
 // open-adhd core · reading a tool call: shell/write tool names, destructive and pull patterns, delete targets, write targets.
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -66,17 +67,56 @@ export function segments(cmd) {
   return { confirmed: m ? m[1].trim() : "", parts: body.split(/\s*(?:&&|\|\||;|\||\n)\s*/).filter((x) => x.trim()) };
 }
 export function expandHome(p) { return p.replace(/^~(?=\/|$)/, os.homedir()).replace(/^\$HOME(?=\/|$)/, os.homedir()).replace(/^\$\{HOME\}(?=\/|$)/, os.homedir()); }
-export function forbiddenTarget(targetStr, cwd, root, allowDot = false) {
+/**
+ * Delete targets that are home, root, outside the project or unexpanded. `targets` is the target text (split at
+ * whitespace, outer quotes dropped) or the literal words the shell reads from it.
+ */
+export function forbiddenTarget(targets, cwd, root, allowDot = false) {
   const base = root || gitRoot(cwd) || cwd;
-  for (const raw of targetStr.split(/\s+/).filter((t_) => t_ && !t_.startsWith("-"))) {
-    const tok = raw.replace(/^["']|["']$/g, "");
+  const words = (Array.isArray(targets) ? targets : targets.split(/\s+/)).filter((t_) => t_ && !t_.startsWith("-"));
+  for (const tok of Array.isArray(targets) ? words : words.map((t_) => t_.replace(/^["']|["']$/g, ""))) {
     if (allowDot && (tok === "." || tok === "./")) continue;
     if (/^(\/|~|\$HOME|\$\{HOME\}|\*|\.\.?\/?\*?)$/.test(tok)) return tok;
     if (/[$`]/.test(tok) && !/^\$(HOME|\{HOME\})\//.test(tok)) return tok;
+    if (appBundle(tok)) continue;
     const abs = path.resolve(cwd, expandHome(tok));
     if (abs === os.homedir() || abs === "/" || path.relative(base, abs).startsWith("..")) return tok;
   }
   return "";
+}
+// The one place outside the project a confirmed delete may name: an app bundle directly under /Applications, on
+// macOS only. Tests point `root` at a fixture folder and turn `on` on; nothing else changes it.
+export const APPS = { root: "/Applications", on: process.platform === "darwin" };
+const APPLE_ITEMS = new Set(["Safari.app", "Utilities"]);
+/**
+ * True when `written` is, as written, one non-Apple app bundle directly under APPS.root: `<root>/<name>.app` (a
+ * trailing slash allowed) with a plain name (no leading dot, glob, brace, variable or escape), a real directory that
+ * is not a link (its physical path, and the root's, are as written), whose Contents/Info.plist names a bundle id
+ * outside com.apple.*. Anything else, including a path or plist the guard cannot read, is false.
+ */
+export function appBundle(written) {
+  if (!APPS.on) return false;
+  const m = /^(.*)\/([^/]+)\/?$/.exec(String(written));
+  if (!m || m[1] !== APPS.root) return false;
+  const name = m[2];
+  if (!/^[^.].*\.app$/s.test(name) || /[*?[\]{}$`\\\n]/.test(name) || APPLE_ITEMS.has(name)) return false;
+  const abs = path.join(APPS.root, name);
+  try {
+    if (fs.realpathSync(APPS.root) !== APPS.root || !fs.lstatSync(abs).isDirectory() || fs.realpathSync(abs) !== abs) return false;
+    const id = bundleId(path.join(abs, "Contents", "Info.plist"));
+    return !!id && !/^com\.apple\./i.test(id);
+  } catch { return false; }
+}
+/** CFBundleIdentifier of an XML Info.plist (a binary one is read with plutil on macOS), or "". */
+function bundleId(plist) {
+  const buf = fs.readFileSync(plist);
+  if (buf.subarray(0, 6).toString("latin1") === "bplist") {
+    if (process.platform !== "darwin") return "";
+    return execFileSync("/usr/bin/plutil", ["-extract", "CFBundleIdentifier", "raw", "-o", "-", plist], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  }
+  const ids = [...buf.toString("utf8").matchAll(/<key>\s*CFBundleIdentifier\s*<\/key>\s*<string>([^<]*)<\/string>/g)];
+  // Two answers (a nested dictionary) are not guessed between.
+  return ids.length === 1 ? ids[0][1].trim() : "";
 }
 export function gitRoot(cwd) {
   try { return execFileSync("git", ["-C", cwd, "rev-parse", "--show-toplevel"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() || null; } catch { return null; }
