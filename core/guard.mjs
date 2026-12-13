@@ -1200,7 +1200,7 @@ class Detector {
     if (t.dyn || /[$`]/.test(v)) return v;
     if (v === "") return "";
     // A confirmed rm -rf may name one of the folders outside the project that confirmableOutside names.
-    if (apps && !t.glob && !t.brace && (path.isAbsolute(v) || v.startsWith("~/")) && confirmableOutside(v)) return "";
+    if (apps && !t.glob && !t.brace && !t.ansi && path.isAbsolute(v) && confirmableOutside(v)) return "";
     let abs;
     // Absolute and ~ paths keep their ".." so that the physical reading walks them component by component.
     if (v === "~" || v.startsWith("~/")) abs = home() + v.slice(1);

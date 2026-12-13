@@ -1268,7 +1268,7 @@ test("a confirmed delete may name one non-Apple app bundle directly under /Appli
   assert.match(run(confirmed(`${apps}/Foo.app`)).block || "", /forbidden target/);
 });
 
-test("a confirmed rm -rf may name a git-ignored folder of another work tree, nothing tracked or linked (papercut #630)", (t) => {
+test("a confirmed rm -rf may name a git-ignored folder of another work tree, nothing tracked or linked (papercut #630)", async (t) => {
   const r = repo();
   const outsideDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "outside-")));
   const wt = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sibling-wt-")));
@@ -1298,6 +1298,25 @@ test("a confirmed rm -rf may name a git-ignored folder of another work tree, not
   ];
   for (const command of refused) assert.match(run(command).block || "", /forbidden target|cannot be determined/, command);
 
+  // Review r1 (Neon): a .git (any case) in the path or anywhere below it, a tracked file whose case differs from the
+  // folder on disk, a name git and macOS may read differently, or a $'..' word lend nothing.
+  const all = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ignore-all-")));
+  execFileSync("git", ["init", "-q", all]);
+  fs.writeFileSync(path.join(all, ".gitignore"), "*\n!src/\n");
+  for (const dir of [".worktrees/feat1/.git", ".deep/a/b/.GIT", "Out/x", "caf\u00e9", "plain/y"]) fs.mkdirSync(path.join(all, dir), { recursive: true });
+  fs.mkdirSync(path.join(wt, "Dist2"));
+  fs.writeFileSync(path.join(wt, "Dist2", "kept.js"), "");
+  execFileSync("git", ["-C", wt, "add", "-f", "Dist2/kept.js"]);
+  fs.writeFileSync(path.join(wt, ".gitignore"), ".next-*/\nbuild/\ndist/\n*.log\n[Dd]ist2/\n");
+  execFileSync("git", ["-C", wt, "config", "core.ignorecase", "true"]);
+  const lower = path.join(wt, "dist2");
+  try { fs.renameSync(path.join(wt, "Dist2"), lower); } catch {}
+  assert.deepEqual(run(confirmed(path.join(all, "plain"))), {});
+  for (const target of [path.join(all, ".git"), path.join(all, ".worktrees"), path.join(all, ".deep"), path.join(all, "caf\u00e9"), lower]) {
+    assert.match(run(confirmed(target)).block || "", /forbidden target|cannot be determined/, target);
+  }
+  assert.match(run(`rm -rf $'${cache}' # open-adhd:confirmed ${cache}`).block || "", /forbidden target|cannot be determined/);
+
   // A work tree that is home, or holds home, lends nothing: home's own ignored folders stay outside.
   const above = path.dirname(HOME);
   execFileSync("git", ["init", "-q", above]);
@@ -1308,6 +1327,13 @@ test("a confirmed rm -rf may name a git-ignored folder of another work tree, not
   for (const target of [path.join(above, "ignored-cache"), path.join(HOME, "ignored-home"), "~/ignored-home"]) {
     assert.match(run(confirmed(target)).block || "", /forbidden target|cannot be determined/, target);
   }
+  // Nor when home is reached through a link: the physical home counts too.
+  const { ignoredBuildDir } = await import("./commands.mjs");
+  const homeLink = path.join(outsideDir, "home-link");
+  fs.symlinkSync(HOME, homeLink);
+  const savedHome = process.env.HOME;
+  process.env.HOME = homeLink;
+  try { assert.equal(ignoredBuildDir(path.join(HOME, "ignored-home")), false); } finally { process.env.HOME = savedHome; }
 });
 
 test("a confirmed rm -rf may name a session's own folder directly under ~/.cache/huggingface, never a shared one (papercuts #615, #633)", async (t) => {
@@ -1325,9 +1351,9 @@ test("a confirmed rm -rf may name a session's own folder directly under ~/.cache
   const confirmed = (target) => `rm -rf ${target} # open-adhd:confirmed ${target}`;
   const own = path.join(hf, "lp1213-swift");
 
-  for (const command of [confirmed(own), confirmed("~/.cache/huggingface/lp1213-swift"), confirmed(path.join(hf, "hn43.bench_2")),
+  for (const command of [confirmed(own), confirmed(`"${own}"`), confirmed(path.join(hf, "hn43.bench_2")),
     `rm -rf ${own} ${hf}/hn43.bench_2 # open-adhd:confirmed ${own} ${hf}/hn43.bench_2`]) assert.deepEqual(run(command), {}, command);
-  for (const command of [`rm -rf ${own}`, `rm -rf ~/.cache/huggingface/lp1213-swift`, `rm -rf ${own} # open-adhd:confirmed ${hf}/hn43.bench_2`]) {
+  for (const command of [`rm -rf ${own}`, `rm -rf ${own} # open-adhd:confirmed ${hf}/hn43.bench_2`]) {
     assert.match(run(command).block || "", /irreversible command/, command);
   }
   const refused = [
@@ -1335,6 +1361,10 @@ test("a confirmed rm -rf may name a session's own folder directly under ~/.cache
     confirmed(`${hf}/hub/models--org--name`), confirmed(`${own}/blobs`), confirmed(`${hf}/.locks`), confirmed(`${hf}/token`), confirmed(`${hf}/linked`),
     confirmed(`${hf}/missing`), confirmed(`${hf}/*`), confirmed(`${hf}/lp*`), confirmed(`${own}/`), confirmed(`${hf}/./lp1213-swift`), confirmed(`${hf}/hub/../lp1213-swift/..`),
     confirmed(`"${hf}/My Copy"`), confirmed("$HOME/.cache/huggingface/lp1213-swift"), `M=${own}; rm -rf "$M" # open-adhd:confirmed ${own}`,
+    // Review r1 (Neon): a ~/ path is never read, since bash may not expand the ~ (quoted, escaped) or HOME may be set again.
+    confirmed("~/.cache/huggingface/lp1213-swift"), confirmed('"~/.cache/huggingface/lp1213-swift"'), confirmed("'~/.cache/huggingface/lp1213-swift'"),
+    confirmed("\\~/.cache/huggingface/lp1213-swift"), `HOME=${outsideDir}; ${confirmed("~/.cache/huggingface/lp1213-swift")}`,
+    `export HOME=${outsideDir} && ${confirmed("~/.cache/huggingface/lp1213-swift")}`, `rm -rf $'${own}' # open-adhd:confirmed ${own}`,
     `cd ${hf} && rm -rf lp1213-swift # open-adhd:confirmed lp1213-swift`, `find ${own} -delete # open-adhd:confirmed ${own}`,
     `rimraf ${own} # open-adhd:confirmed ${own}`,
   ];

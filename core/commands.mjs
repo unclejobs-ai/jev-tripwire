@@ -86,7 +86,7 @@ export function forbiddenTarget(targets, cwd, root, allowDot = false, apps = fal
   return "";
 }
 /**
- * The folders outside the project a confirmed `rm -rf` may name, each written as an absolute or ~/ path: one app
+ * The folders outside the project a confirmed `rm -rf` may name, each written as an absolute path: one app
  * bundle directly under /Applications (appBundle), a git-ignored folder in another git work tree (ignoredBuildDir),
  * or one folder of a session's own directly under the Hugging Face cache (hfSessionDir).
  */
@@ -94,13 +94,14 @@ export function confirmableOutside(written) {
   return appBundle(written) || ignoredBuildDir(written) || hfSessionDir(written);
 }
 /**
- * The absolute path a delete target names when it is written as an absolute or ~/ path that is already normal: no
- * ".", ".." or empty component and no trailing slash (which would follow a link swapped in before the delete runs),
- * and no character a shell or delete tool reads as anything but text. Else "".
+ * The absolute path a delete target names when it is written as an absolute path that is already normal: no ".",
+ * ".." or empty component and no trailing slash (which would follow a link swapped in before the delete runs), and no
+ * character a shell or delete tool reads as anything but text. Else "". A ~/ path is not read: whether bash expands
+ * the ~ (quoted or escaped it does not) and to what (HOME may be set again earlier in the command) the guard would
+ * have to settle, so such a target stays refused.
  */
 function literalAbs(written) {
-  const w = String(written);
-  const abs = w.startsWith("~/") ? os.homedir() + w.slice(1) : w;
+  const abs = String(written);
   return path.isAbsolute(abs) && abs.length > 1 && path.normalize(abs) === abs && !abs.endsWith("/")
     && !/[\x00-\x1f\x7f*?[\]{}$`\\!^#~'"]/.test(abs.slice(1)) ? abs : "";
 }
@@ -109,25 +110,43 @@ function plainDir(abs) {
   try { return fs.lstatSync(abs).isDirectory() && fs.realpathSync.native(abs) === abs; } catch { return false; }
 }
 const within = (outer, inner) => { const r = path.relative(outer, inner); return r === "" || (!r.startsWith("..") && !path.isAbsolute(r)); };
+// Most directories ignoredBuildDir walks looking for a .git inside; a bigger folder is not read (false).
+export const IGNORED_WALK_MAX = 20000;
+/** True when no directory at or under abs (links not followed, as rm does not follow them) holds an entry named .git (any case). */
+function noGitInside(abs) {
+  const todo = [abs];
+  for (let seen = 0; todo.length; seen++) {
+    if (seen >= IGNORED_WALK_MAX) return false;
+    const dir = todo.pop();
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return false; }
+    for (const e of entries) {
+      if (e.name.toLowerCase() === ".git") return false;
+      if (e.isDirectory()) todo.push(path.join(dir, e.name));
+    }
+  }
+  return true;
+}
 /**
  * True when `written` names a build output of another git work tree (papercut #630: a Next cache in a sibling
- * worktree): a plain directory (plainDir) strictly inside a work tree that is not home or above it, that git reports
- * as ignored, with no tracked file in it and no .git of its own (not a repository or worktree itself). Anything the
- * guard cannot read is false.
+ * worktree): a plain directory (plainDir) strictly inside a work tree that is not home or above it (as written or
+ * physical), named below the work tree only with ASCII letters, digits, ".", "_" and "-" and no .git component (any
+ * case), that git reports as ignored, with no tracked file in it (matched without case, as macOS folders are) and no
+ * .git anywhere in it (no repository, worktree or submodule at any depth). Anything the guard cannot read is false.
  */
 export function ignoredBuildDir(written) {
   const abs = literalAbs(written);
   if (!abs || !plainDir(abs)) return false;
-  try {
-    fs.lstatSync(path.join(abs, ".git"));
-    return false;
-  } catch (e) { if (e?.code !== "ENOENT") return false; }
   const top = gitRoot(path.dirname(abs));
-  if (!top || top === abs || !within(top, abs) || within(top, os.homedir())) return false;
+  if (!top || top === abs || !within(top, abs)) return false;
+  const h = os.homedir();
+  try { if (within(top, h) || within(top, fs.realpathSync.native(h))) return false; } catch { return false; }
+  const rel = path.relative(top, abs).split(path.sep);
+  if (rel.some((p) => !/^[A-Za-z0-9._-]+$/.test(p) || p.toLowerCase() === ".git") || !noGitInside(abs)) return false;
   const run = (args) => execFileSync("git", ["-C", top, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   try {
     run(["check-ignore", "-q", "--", abs]);
-    return run(["ls-files", "-z", "--", abs]) === "";
+    return run(["ls-files", "-z", "--", `:(icase,literal)${rel.join("/")}`]) === "";
   } catch { return false; }
 }
 // The Hugging Face cache and the folders in it that every session shares (downloads, tokens, library caches).
