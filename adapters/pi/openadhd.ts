@@ -108,6 +108,11 @@ interface HostAPI {
   on(event: string, handler: (event: any, ctx?: any) => any): void;
 }
 
+// Env a session is started with when no person is there to answer a modal: a dedicated lead, or a worker tab
+// spawned with a done attempt (SS_DONE_ATTEMPT) or a stable intercom id (PI_INTERCOM_STABLE_ID). A person's own
+// session has none of them.
+const unattended = () => process.env.OPENADHD_RESUME === "widget" || !!process.env.SS_DONE_ATTEMPT?.trim() || !!process.env.PI_INTERCOM_STABLE_ID?.trim();
+
 export default function openadhd(pi: HostAPI): void {
   pi.on("tool_call", (event: ToolCallEvent, ctx?: HandlerContext) => {
     try {
@@ -164,6 +169,9 @@ export default function openadhd(pi: HostAPI): void {
         recorded = true;
       };
       const fallback = () => { if (notify(ctx, m.user)) recordShown(); };
+      // An unattended session already has an assignment: a dedicated lead (OPENADHD_RESUME=widget) or a worker tab
+      // spawned with a done attempt or a stable intercom id. Keep the reminder, not a modal choice.
+      if (unattended()) return fallback();
       // Pi RPC has a UI protocol but no terminal picker; keep forwarding the old widget there.
       if (!m.resume || !ctx?.hasUI || ctx.mode === "rpc" || !ctx.ui?.select) return fallback();
       if (resumeAsked.has(session)) return;
