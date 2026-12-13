@@ -1,4 +1,5 @@
 // open-adhd core · reading a tool call: shell/write tool names, destructive and pull patterns, delete targets, write targets.
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -66,17 +67,64 @@ export function segments(cmd) {
   return { confirmed: m ? m[1].trim() : "", parts: body.split(/\s*(?:&&|\|\||;|\||\n)\s*/).filter((x) => x.trim()) };
 }
 export function expandHome(p) { return p.replace(/^~(?=\/|$)/, os.homedir()).replace(/^\$HOME(?=\/|$)/, os.homedir()).replace(/^\$\{HOME\}(?=\/|$)/, os.homedir()); }
-export function forbiddenTarget(targetStr, cwd, root, allowDot = false) {
+/**
+ * Delete targets that are home, root, outside the project or unexpanded. `targets` is the target text (split at
+ * whitespace, outer quotes dropped) or the literal words the shell reads from it. `apps`: an `rm -rf` target may be
+ * one app bundle under /Applications (appBundle).
+ */
+export function forbiddenTarget(targets, cwd, root, allowDot = false, apps = false) {
   const base = root || gitRoot(cwd) || cwd;
-  for (const raw of targetStr.split(/\s+/).filter((t_) => t_ && !t_.startsWith("-"))) {
-    const tok = raw.replace(/^["']|["']$/g, "");
+  const words = (Array.isArray(targets) ? targets : targets.split(/\s+/)).filter((t_) => t_ && !t_.startsWith("-"));
+  for (const tok of Array.isArray(targets) ? words : words.map((t_) => t_.replace(/^["']|["']$/g, ""))) {
     if (allowDot && (tok === "." || tok === "./")) continue;
     if (/^(\/|~|\$HOME|\$\{HOME\}|\*|\.\.?\/?\*?)$/.test(tok)) return tok;
     if (/[$`]/.test(tok) && !/^\$(HOME|\{HOME\})\//.test(tok)) return tok;
+    if (apps && appBundle(tok)) continue;
     const abs = path.resolve(cwd, expandHome(tok));
     if (abs === os.homedir() || abs === "/" || path.relative(base, abs).startsWith("..")) return tok;
   }
   return "";
+}
+// The one place outside the project a confirmed delete may name: an app bundle directly under /Applications, on
+// macOS only. Tests point `root` at a fixture folder and turn `on` on; nothing else changes it.
+export const APPS = { root: "/Applications", on: process.platform === "darwin" };
+const APPLE_ITEMS = new Set(["safari.app", "utilities"]);
+/**
+ * True when `written` is, as written, one non-Apple app bundle directly under APPS.root: `<root>/<name>.app` with no
+ * trailing slash (which would follow a link swapped in before the delete runs) and a plain name (letters, digits,
+ * spaces, ".", "_", "-"; no leading dot or space); a real directory, not a link, whose physical path (and the root's)
+ * is exactly as written, case included; with a real Contents folder and Info.plist file naming a string bundle id
+ * outside com.apple.*. Anything else, including a path or plist the guard cannot read, is false.
+ */
+export function appBundle(written) {
+  if (!APPS.on) return false;
+  const m = /^(.*)\/([^/]+)$/s.exec(String(written));
+  if (!m || m[1] !== APPS.root) return false;
+  const name = m[2];
+  // Letters, digits, spaces, ".", "_" and "-" only: no character any shell or delete tool reads as a pattern
+  // (bash extglob !(..), zsh ^ ~ #, rimraf --glob) or as anything but text.
+  if (!/^[\p{L}\p{N}_-][\p{L}\p{N} ._-]*\.app$/u.test(name) || APPLE_ITEMS.has(name.toLowerCase())) return false;
+  const abs = path.join(APPS.root, name);
+  try {
+    if (fs.realpathSync.native(APPS.root) !== APPS.root || !fs.lstatSync(abs).isDirectory() || fs.realpathSync.native(abs) !== abs) return false;
+    const plist = path.join(abs, "Contents", "Info.plist");
+    if (!fs.lstatSync(path.dirname(plist)).isDirectory() || !fs.lstatSync(plist).isFile()) return false;
+    const id = bundleId(plist);
+    return !!id && !/^com\.apple\./i.test(id);
+  } catch { return false; }
+}
+/**
+ * The string CFBundleIdentifier of an Info.plist, or "". On macOS plutil reads it (any plist format). Elsewhere (only
+ * tests turn APPS on there) a plain XML plist with exactly one such key and no comment, CDATA or entity is read.
+ */
+function bundleId(plist) {
+  if (process.platform === "darwin") {
+    return execFileSync("/usr/bin/plutil", ["-extract", "CFBundleIdentifier", "raw", "-expect", "string", "-o", "-", plist], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  }
+  const text = fs.readFileSync(plist, "utf8");
+  if (/<!--|<!\[CDATA\[|&/.test(text)) return "";
+  const ids = [...text.matchAll(/<key>\s*CFBundleIdentifier\s*<\/key>\s*<string>([^<]*)<\/string>/g)];
+  return ids.length === 1 && (text.match(/CFBundleIdentifier/g) || []).length === 1 ? ids[0][1].trim() : "";
 }
 export function gitRoot(cwd) {
   try { return execFileSync("git", ["-C", cwd, "rev-parse", "--show-toplevel"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() || null; } catch { return null; }

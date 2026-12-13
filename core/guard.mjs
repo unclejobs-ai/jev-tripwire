@@ -1,11 +1,14 @@
 // open-adhd core · shell command guard. Two parts:
-// 1. `legacyCheck` is the original text check. Whatever it blocks stays blocked, with one exception: a command that
-//    only mentions the kill switch (switchMentionOnly) is not blocked for the mention; `detect` still reads it.
+// 1. `legacyCheck` is the original text check. Whatever it blocks stays blocked, with three exceptions: a command that
+//    only mentions the kill switch (switchMentionOnly) is not blocked for the mention (`detect` still reads it); for
+//    bash, a delete target is read as the literal words the shell reads (quoted or escaped spaces), for the forbidden
+//    check and the marker match; and a confirmed `rm -rf` may name one non-Apple app bundle under /Applications on
+//    macOS (commands.mjs appBundle).
 // 2. `detect` adds what the text check misses: quoting, wrappers, interpreters, xargs/find -exec, cd, ~user.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { DESTRUCTIVE, KILL_SWITCH_TOUCH, segments, forbiddenTarget, gitRoot } from "./commands.mjs";
+import { DESTRUCTIVE, KILL_SWITCH_TOUCH, segments, forbiddenTarget, gitRoot, appBundle } from "./commands.mjs";
 import { lex, decodeEscapes, ansiC, afterLeaders } from "./shell.mjs";
 
 /**
@@ -22,11 +25,16 @@ export function legacyCheck(cmd, cwd, root, read = null) {
     // Words of an irreversible command that a printing command only holds as text are not that command.
     if (FROM_START.includes(hit.d) && (textOnlyMention ??= destructiveMentionOnly(read))) continue;
     const target = (hit.d.target(hit.m) || "").trim();
+    // A target the shell reads as plain literal words (quoted or escaped spaces) is checked word by word.
+    // PowerShell (no bash reading) keeps the text reading.
+    const words = read ? literalWords(target) : null;
     if (/^rm|find/.test(hit.d.what) || hit.d.what === "xargs rm") {
-      const bad = target ? forbiddenTarget(target, cwd, root, hit.d.what === "find -delete") : "";
+      const bad = target ? forbiddenTarget(words || target, cwd, root, hit.d.what === "find -delete", hit.d.what === "rm -rf") : "";
       if (bad) return { rule: "forbidden-delete", target: bad };
     }
-    const ok = confirmed && (target ? target.split(/\s+/).filter((x) => x && !x.startsWith("-")).every((x) => confirmed.includes(x.replace(/^["']|["']$/g, ""))) : confirmed.length >= 3);
+    const marks = confirmed && words?.length ? markerWords(confirmed) : null;
+    const ok = confirmed && (target ? target.split(/\s+/).filter((x) => x && !x.startsWith("-")).every((x) => confirmed.includes(x.replace(/^["']|["']$/g, "")))
+      || !!marks && words.every((x) => marks.has(norm(x))) : confirmed.length >= 3);
     if (!ok) return { rule: "irreversible", what: hit.d.what, target };
   }
   return null;
@@ -579,7 +587,32 @@ const norm = (v) => { const t = String(v).replace(/^["']|["']$/g, ""); return t 
 function markerWords(marker) {
   const first = lex(marker, true).cmds[0];
   const words = first ? first.words.map((w) => w.value) : marker.split(/\s+/);
-  return new Set(words.filter(Boolean).map(norm));
+  const out = new Set(words.filter(Boolean).map(norm));
+  // A path with spaces written without quotes: the whole marker is also one literal target when it holds plain spaces
+  // only (no tab or newline), no quote, escape, variable, glob, brace, tilde or operator, no ".", ".." or empty
+  // component, and is already normal (it is never folded into another path; it must equal a target exactly).
+  const whole = marker.trim().replace(/\/$/, "");
+  if (/ /.test(whole) && !/[^\S ]/.test(whole) && !/["'\\$`*?[\]{}~#;&|<>()]/.test(whole)
+    && !/(^|\/)\.{1,2}(\/|$)|\/\//.test(whole) && norm(whole) === whole) out.add(whole);
+  return out;
+}
+/**
+ * The words a target text reads as when every one is literal (quotes and backslash escapes read as bash reads them; no
+ * variable, substitution, glob, brace or $'..'), else null. `detect` still checks the same command after this.
+ */
+function literalWords(text) {
+  if (!text || /[\x00-\x08\x0b-\x1f\x7f]/.test(text)) return null;
+  try {
+    // Read after a command name, so that a first word is never taken for a keyword, leader or assignment.
+    const lx = lex("rm " + text, true);
+    const c = lx.cmds[0];
+    if (lx.incomplete || lx.cmds.length !== 1 || c.header || c.subs.length || c.assigns.length) return null;
+    // A redirection, heredoc or here-string writes or reads more than the targets: keep the text reading.
+    if (c.redirs.length || c.docs.length || c.strings.length) return null;
+    const words = c.words.slice(1);
+    if (c.words[0]?.value !== "rm" || words.some((w) => w.dyn || w.glob || w.brace || w.ansi || w.subs.length)) return null;
+    return words.map((w) => w.value).filter((v) => v && !v.startsWith("-"));
+  } catch { return null; }
 }
 
 /**
@@ -944,7 +977,8 @@ class Detector {
       if (!recursive) return;
       const k = args.findIndex((x) => x.value === "--");
       const targets = args.filter((x, j) => (k >= 0 && j > k) || (!isOpt(x.value) && (k < 0 || j < k)));
-      return this.deletes("rm -rf", targets, env, o, false);
+      // Only rm may name an app bundle: rimraf --glob reads patterns, and find -L or -exec can follow links inside it.
+      return this.deletes("rm -rf", targets, env, o, false, name === "rm");
     }
     if (name === "find") return this.find(args, c, env, o);
     if (name === "git") return this.git(args, c, env, o);
@@ -1150,17 +1184,17 @@ class Detector {
     this.confirm(what, targets.map((x) => x.value), o);
   }
 
-  deletes(what, targets, env, o, allowDot) {
+  deletes(what, targets, env, o, allowDot, apps = false) {
     if (o.xargs) hit("unknown", what);
     for (const t of targets) {
-      const bad = this.forbidden(t, env, allowDot);
+      const bad = this.forbidden(t, env, allowDot, apps);
       if (bad) hit("forbidden-delete", what, bad);
     }
     if (targets.some((t) => t.glob || t.brace)) hit("unknown", what);
     if (targets.length) this.confirm(what, targets.map((t) => t.value), o);
   }
 
-  forbidden(t, env, allowDot) {
+  forbidden(t, env, allowDot, apps = false) {
     const v = t.value;
     if (t.dyn || /[$`]/.test(v)) return v;
     if (v === "") return "";
@@ -1169,6 +1203,8 @@ class Detector {
     if (v === "~" || v.startsWith("~/")) abs = home() + v.slice(1);
     else if (v.startsWith("~")) return v;
     else if (!(allowDot && (v === "." || v === "./")) && /^(\/|\*|\.\.?\/?\*?)$/.test(v)) return v;
+    // A confirmed delete may name one app bundle directly under /Applications (commands.mjs appBundle).
+    else if (apps && path.isAbsolute(v) && !t.glob && !t.brace && appBundle(v)) return "";
     else if (path.isAbsolute(v)) abs = v;
     else if (!env.cwds) return v;
     const all = abs ? this.paths.readings("/", abs) : env.cwds.flatMap((d) => this.paths.readings(d, v));
