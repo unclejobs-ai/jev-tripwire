@@ -4,7 +4,7 @@
 //    bash, a delete target is read as the literal words the shell reads (quoted or escaped spaces), for the forbidden
 //    check and the marker match; and a confirmed `rm -rf` may name one of the folders outside the project that
 //    commands.mjs confirmableOutside names (an app bundle under /Applications on macOS, a git-ignored folder of
-//    another work tree, a session's own folder in the Hugging Face cache).
+//    another work tree, a non-shared folder in the Hugging Face cache, a Trash or cache item, a Workspace build folder).
 // 2. `detect` adds what the text check misses: quoting, wrappers, interpreters, xargs/find -exec, cd, ~user.
 import fs from "node:fs";
 import os from "node:os";
@@ -30,7 +30,9 @@ export function legacyCheck(cmd, cwd, root, read = null) {
     // PowerShell (no bash reading) keeps the text reading.
     const words = read ? literalWords(target) : null;
     if (/^rm|find/.test(hit.d.what) || hit.d.what === "xargs rm") {
-      const bad = target ? forbiddenTarget(words || target, cwd, root, hit.d.what === "find -delete", hit.d.what === "rm -rf") : "";
+      // An outside folder may be named only by a lone command (nothing earlier in the call can swap a parent for a link).
+      const lone = parts.length === 1 && !/[`<>]|\$\(/.test(cmd.replace(/#\s*open-adhd:confirmed.*$/, ""));
+      const bad = target ? forbiddenTarget(words || target, cwd, root, hit.d.what === "find -delete", hit.d.what === "rm -rf" && lone) : "";
       if (bad) return { rule: "forbidden-delete", target: bad };
     }
     const marks = confirmed && words?.length ? markerWords(confirmed) : null;
@@ -687,6 +689,11 @@ class Detector {
     this.paths = new Paths(); this.memos = []; this.stats = Object.assign(stats, { dirs: 1, lookups: 0, optionWords: 0 });
   }
   get base() { if (this._base === undefined) this._base = this.root || gitRoot(this.cwd0) || this.cwd0; return this._base; }
+  /** True when v is or encloses the project or the directory the command starts in (as written or physical). */
+  holdsBase(v) {
+    const real = (p) => { try { return fs.realpathSync.native(p); } catch { return p; } };
+    return [this.base, real(this.base), this.cwd0, real(this.cwd0)].some((b) => inside(v, b));
+  }
   /**
    * Directories a command may run in, without repeats. null (unknown, which fails closed) when one is unknown or when
    * more than 32 are possible: every cd doubles them, as each one may fail.
@@ -979,7 +986,8 @@ class Detector {
       const k = args.findIndex((x) => x.value === "--");
       const targets = args.filter((x, j) => (k >= 0 && j > k) || (!isOpt(x.value) && (k < 0 || j < k)));
       // Only rm may name an app bundle: rimraf --glob reads patterns, and find -L or -exec can follow links inside it.
-      return this.deletes("rm -rf", targets, env, o, false, name === "rm");
+      // Only a lone top-level command: anything run before it in the same call could swap a parent folder for a link.
+      return this.deletes("rm -rf", targets, env, o, false, name === "rm" && this.lone && !o.depth);
     }
     if (name === "find") return this.find(args, c, env, o);
     if (name === "git") return this.git(args, c, env, o);
@@ -1200,7 +1208,7 @@ class Detector {
     if (t.dyn || /[$`]/.test(v)) return v;
     if (v === "") return "";
     // A confirmed rm -rf may name one of the folders outside the project that confirmableOutside names.
-    if (apps && !t.glob && !t.brace && !t.ansi && path.isAbsolute(v) && confirmableOutside(v)) return "";
+    if (apps && !t.glob && !t.brace && !t.ansi && path.isAbsolute(v) && !this.holdsBase(v) && confirmableOutside(v)) return "";
     let abs;
     // Absolute and ~ paths keep their ".." so that the physical reading walks them component by component.
     if (v === "~" || v.startsWith("~/")) abs = home() + v.slice(1);
@@ -1423,6 +1431,10 @@ function globName(glob) {
  */
 export function detect(cmd, cwd, root, lx = lex(cmd), stats = {}, lenient = false) {
   const d = new Detector(cwd, root, stats, lenient);
+  // One top-level simple command with no substitution, pipe or redirection anywhere: nothing else runs in the call.
+  const c0 = lx.cmds[0];
+  d.lone = !lx.incomplete && lx.cmds.length === 1 && !c0.header && !c0.pipeIn && !c0.piped && !c0.subs.length && !c0.redirs.length
+    && !c0.docs.length && !c0.strings.length && [...c0.words, ...c0.assigns].every((w) => !w.subs.length);
   try {
     d.walk(cmd, { cwds: [cwd], nested: false }, 0, lx);
     return null;
