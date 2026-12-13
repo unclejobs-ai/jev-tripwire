@@ -70,7 +70,7 @@ export function expandHome(p) { return p.replace(/^~(?=\/|$)/, os.homedir()).rep
 /**
  * Delete targets that are home, root, outside the project or unexpanded. `targets` is the target text (split at
  * whitespace, outer quotes dropped) or the literal words the shell reads from it. `apps`: an `rm -rf` target may be
- * one app bundle under /Applications (appBundle).
+ * one of the folders outside the project that confirmableOutside names.
  */
 export function forbiddenTarget(targets, cwd, root, allowDot = false, apps = false) {
   const base = root || gitRoot(cwd) || cwd;
@@ -79,14 +79,94 @@ export function forbiddenTarget(targets, cwd, root, allowDot = false, apps = fal
     if (allowDot && (tok === "." || tok === "./")) continue;
     if (/^(\/|~|\$HOME|\$\{HOME\}|\*|\.\.?\/?\*?)$/.test(tok)) return tok;
     if (/[$`]/.test(tok) && !/^\$(HOME|\{HOME\})\//.test(tok)) return tok;
-    if (apps && appBundle(tok)) continue;
+    if (apps && confirmableOutside(tok)) continue;
     const abs = path.resolve(cwd, expandHome(tok));
     if (abs === os.homedir() || abs === "/" || path.relative(base, abs).startsWith("..")) return tok;
   }
   return "";
 }
-// The one place outside the project a confirmed delete may name: an app bundle directly under /Applications, on
-// macOS only. Tests point `root` at a fixture folder and turn `on` on; nothing else changes it.
+/**
+ * The folders outside the project a confirmed `rm -rf` may name, each written as an absolute path: one app
+ * bundle directly under /Applications (appBundle), a git-ignored folder in another git work tree (ignoredBuildDir),
+ * or one folder of a session's own directly under the Hugging Face cache (hfSessionDir).
+ */
+export function confirmableOutside(written) {
+  return appBundle(written) || ignoredBuildDir(written) || hfSessionDir(written);
+}
+/**
+ * The absolute path a delete target names when it is written as an absolute path that is already normal: no ".",
+ * ".." or empty component and no trailing slash (which would follow a link swapped in before the delete runs), and no
+ * character a shell or delete tool reads as anything but text. Else "". A ~/ path is not read: whether bash expands
+ * the ~ (quoted or escaped it does not) and to what (HOME may be set again earlier in the command) the guard would
+ * have to settle, so such a target stays refused.
+ */
+function literalAbs(written) {
+  const abs = String(written);
+  return path.isAbsolute(abs) && abs.length > 1 && path.normalize(abs) === abs && !abs.endsWith("/")
+    && !/[\x00-\x1f\x7f*?[\]{}$`\\!^#~'"]/.test(abs.slice(1)) ? abs : "";
+}
+/** True when abs is a real directory, not a link, whose physical path is exactly abs (case included). */
+function plainDir(abs) {
+  try { return fs.lstatSync(abs).isDirectory() && fs.realpathSync.native(abs) === abs; } catch { return false; }
+}
+const within = (outer, inner) => { const r = path.relative(outer, inner); return r === "" || (!r.startsWith("..") && !path.isAbsolute(r)); };
+// Most directories ignoredBuildDir walks looking for a .git inside; a bigger folder is not read (false).
+export const IGNORED_WALK_MAX = 20000;
+/** True when no directory at or under abs (links not followed, as rm does not follow them) holds an entry named .git (any case). */
+function noGitInside(abs) {
+  const todo = [abs];
+  for (let seen = 0; todo.length; seen++) {
+    if (seen >= IGNORED_WALK_MAX) return false;
+    const dir = todo.pop();
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return false; }
+    for (const e of entries) {
+      if (e.name.toLowerCase() === ".git") return false;
+      if (e.isDirectory()) todo.push(path.join(dir, e.name));
+    }
+  }
+  return true;
+}
+/**
+ * True when `written` names a build output of another git work tree (papercut #630: a Next cache in a sibling
+ * worktree): a plain directory (plainDir) strictly inside a work tree that is not home or above it (as written or
+ * physical), named below the work tree only with ASCII letters, digits, ".", "_" and "-" and no .git component (any
+ * case), that git reports as ignored, with no tracked file in it (matched without case, as macOS folders are) and no
+ * .git anywhere in it (no repository, worktree or submodule at any depth). Anything the guard cannot read is false.
+ */
+export function ignoredBuildDir(written) {
+  const abs = literalAbs(written);
+  if (!abs || !plainDir(abs)) return false;
+  const top = gitRoot(path.dirname(abs));
+  if (!top || top === abs || !within(top, abs)) return false;
+  const h = os.homedir();
+  try { if (within(top, h) || within(top, fs.realpathSync.native(h))) return false; } catch { return false; }
+  const rel = path.relative(top, abs).split(path.sep);
+  if (rel.some((p) => !/^[A-Za-z0-9._-]+$/.test(p) || p.toLowerCase() === ".git") || !noGitInside(abs)) return false;
+  const run = (args) => execFileSync("git", ["-C", top, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  try {
+    run(["check-ignore", "-q", "--", abs]);
+    return run(["ls-files", "-z", "--", `:(icase,literal)${rel.join("/")}`]) === "";
+  } catch { return false; }
+}
+// The Hugging Face cache and the folders in it that every session shares (downloads, tokens, library caches).
+export const HF = { root: () => path.join(os.homedir(), ".cache", "huggingface") };
+const HF_SHARED = new Set(["hub", "datasets", "modules", "xet", "assets", "accelerate", "transformers", "diffusers", "evaluate", "metrics", "token", "stored_tokens"]);
+/**
+ * True when `written` names one folder directly under the Hugging Face cache that a session made for itself
+ * (papercuts #615, #633: an isolated model copy): a plain name (letters, digits, ".", "_", "-"; no leading dot) that
+ * is not one of the shared folders, a plain directory (plainDir) under a cache folder that is itself no link.
+ */
+export function hfSessionDir(written) {
+  const abs = literalAbs(written);
+  const root = HF.root();
+  if (!abs || path.dirname(abs) !== root) return false;
+  const name = path.basename(abs);
+  if (!/^[\p{L}\p{N}_-][\p{L}\p{N}._-]*$/u.test(name) || HF_SHARED.has(name.toLowerCase())) return false;
+  return plainDir(root) && plainDir(abs);
+}
+// One place outside the project a confirmed delete may name: an app bundle directly under /Applications, on macOS
+// only. Tests point `root` at a fixture folder and turn `on` on; nothing else changes it.
 export const APPS = { root: "/Applications", on: process.platform === "darwin" };
 const APPLE_ITEMS = new Set(["safari.app", "utilities"]);
 /**
