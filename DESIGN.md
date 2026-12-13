@@ -1,4 +1,4 @@
-# open-adhd Design (`v0.5.0`)
+# open-adhd Design (`v0.6.0`)
 
 One zero-dependency ESM core (entry `core/openadhd.mjs` re-exporting `state` · `work` · `check` · `compass` · `commands` · `scope` · `heavy` · `policy` · `hooks` · `cli`, plus `core/guard.mjs` and `core/shell.mjs` (shell command guard), `core/patterns.mjs`, `core/i18n.mjs`, `core/openadhd-mcp.mjs`, Node >= 20, MIT) shared by the CLI, local MCP server, and **6 coding-agent harnesses** (Antigravity, Claude Code, Codex, OpenCode V2/V1, Pi, Oh My Pi). Tool guards fail open on internal errors, except the shell guard, which blocks a command it cannot read (an unclosed quote or substitution, or an error while reading it), a command whose check fails anywhere, and a pre-tool payload it cannot read; CLI, MCP, and installer operations can report failures. OpenAdhd itself makes no network requests. Project state lives in `.openadhd/`; `open-adhd lesson` also updates `AGENTS.md`, `heavy run` uses `~/.openadhd/heavy.lock.d`, and `install.mjs --apply` writes adapter files and links.
 
