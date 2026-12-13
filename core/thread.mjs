@@ -64,7 +64,7 @@ export function glanceLine(text) {
  * pull detector's classifier), a slash command, or only a greeting or "go on".
  */
 export function threadFromPrompt(prompt) {
-  if (!isTypedRequest(prompt)) return "";
+  if (!isTypedRequest(prompt) || isLeadRelay(prompt)) return "";
   const text = oneLine(ownText(prompt).split("\n").find((l) => l.trim()) || "");
   if (!text || ACK.test(text) || PROBE.test(text) || text.startsWith("/")) return "";
   return text;
@@ -146,10 +146,14 @@ export function currentThread(target, list) {
   const today = localDay();
   return all.findLast((th) => undecided(th) && (!s.session || !th.session) && localDay(th.at) === today) || null;
 }
-/** The newest undecided thread of other sessions in this repo, any age, and how many there are. */
+// The sender's preamble survives truncation even if the quoted request does not.
+const isLeadRelay = (text) => /^\s*From [^,\n]+, contacting the [^.\n]+ lead as requested\.\s+Owner verbatim\b/i.test(text);
+
+/** Skip previously captured relays on re-entry without changing the stored threads. */
 export function lastThread(target, list) {
   const s = asScope(target);
-  const others = (list || threadsOf(s)).filter((th) => undecided(th) && (!s.session || th.session !== s.session));
+  const others = (list || threadsOf(s)).filter((th) =>
+    undecided(th) && (!s.session || th.session !== s.session) && !(th.source === "auto" && isLeadRelay(th.text)));
   return { last: others.at(-1) || null, open: others.length };
 }
 /**

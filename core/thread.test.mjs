@@ -15,6 +15,15 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 const CLI = path.join(REPO_ROOT, "core", "openadhd.mjs");
 const cases = JSON.parse(fs.readFileSync(new URL("./thread-cases.json", import.meta.url), "utf8"));
 
+test("re-entry ignores automatic lead relays but preserves explicit tasks", () => {
+  const text = "From Design, contacting the Calendar lead as requested. Owner verbatim 「Polish…";
+  assert.equal(k.threadFromPrompt(text), "");
+  const task = { session: "a", source: "explicit", text };
+  const relay = { session: "b", source: "auto", text };
+  assert.deepEqual(k.lastThread({ cwd: plainRepo(), session: "c" }, [task, relay]), { last: task, open: 1 });
+  assert.equal(k.threadFromPrompt("From Design, update the calendar"), "From Design, update the calendar");
+});
+
 function plainRepo() {
   const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "open-adhd-thread-")));
   execFileSync("git", ["init", "-q", d]);
