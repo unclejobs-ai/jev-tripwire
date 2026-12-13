@@ -2,13 +2,14 @@
 // 1. `legacyCheck` is the original text check. Whatever it blocks stays blocked, with three exceptions: a command that
 //    only mentions the kill switch (switchMentionOnly) is not blocked for the mention (`detect` still reads it); for
 //    bash, a delete target is read as the literal words the shell reads (quoted or escaped spaces), for the forbidden
-//    check and the marker match; and a confirmed `rm -rf` may name one non-Apple app bundle under /Applications on
-//    macOS (commands.mjs appBundle).
+//    check and the marker match; and a confirmed `rm -rf` may name one of the folders outside the project that
+//    commands.mjs confirmableOutside names (an app bundle under /Applications on macOS, a git-ignored folder of
+//    another work tree, a session's own folder in the Hugging Face cache).
 // 2. `detect` adds what the text check misses: quoting, wrappers, interpreters, xargs/find -exec, cd, ~user.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { DESTRUCTIVE, KILL_SWITCH_TOUCH, segments, forbiddenTarget, gitRoot, appBundle } from "./commands.mjs";
+import { DESTRUCTIVE, KILL_SWITCH_TOUCH, segments, forbiddenTarget, gitRoot, confirmableOutside } from "./commands.mjs";
 import { lex, decodeEscapes, ansiC, afterLeaders } from "./shell.mjs";
 
 /**
@@ -1198,13 +1199,13 @@ class Detector {
     const v = t.value;
     if (t.dyn || /[$`]/.test(v)) return v;
     if (v === "") return "";
+    // A confirmed rm -rf may name one of the folders outside the project that confirmableOutside names.
+    if (apps && !t.glob && !t.brace && (path.isAbsolute(v) || v.startsWith("~/")) && confirmableOutside(v)) return "";
     let abs;
     // Absolute and ~ paths keep their ".." so that the physical reading walks them component by component.
     if (v === "~" || v.startsWith("~/")) abs = home() + v.slice(1);
     else if (v.startsWith("~")) return v;
     else if (!(allowDot && (v === "." || v === "./")) && /^(\/|\*|\.\.?\/?\*?)$/.test(v)) return v;
-    // A confirmed delete may name one app bundle directly under /Applications (commands.mjs appBundle).
-    else if (apps && path.isAbsolute(v) && !t.glob && !t.brace && appBundle(v)) return "";
     else if (path.isAbsolute(v)) abs = v;
     else if (!env.cwds) return v;
     const all = abs ? this.paths.readings("/", abs) : env.cwds.flatMap((d) => this.paths.readings(d, v));

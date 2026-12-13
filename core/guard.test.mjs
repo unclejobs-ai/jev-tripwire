@@ -1267,3 +1267,91 @@ test("a confirmed delete may name one non-Apple app bundle directly under /Appli
   Object.assign(APPS, { root: apps, on: false });
   assert.match(run(confirmed(`${apps}/Foo.app`)).block || "", /forbidden target/);
 });
+
+test("a confirmed rm -rf may name a git-ignored folder of another work tree, nothing tracked or linked (papercut #630)", (t) => {
+  const r = repo();
+  const outsideDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "outside-")));
+  const wt = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sibling-wt-")));
+  execFileSync("git", ["init", "-q", wt]);
+  fs.writeFileSync(path.join(wt, ".gitignore"), ".next-*/\nbuild/\ndist/\n*.log\n");
+  for (const dir of [".next-pw-ss101/cache", "build/out", "src", "dist", ".next-nested/.git"]) fs.mkdirSync(path.join(wt, dir), { recursive: true });
+  fs.writeFileSync(path.join(wt, "dist", "kept.js"), "");
+  execFileSync("git", ["-C", wt, "add", "-f", "dist/kept.js"]);
+  fs.writeFileSync(path.join(wt, "x.log"), "");
+  fs.symlinkSync(outsideDir, path.join(wt, ".next-link"));
+  const wtLink = path.join(outsideDir, "wt-link");
+  fs.symlinkSync(wt, wtLink);
+  const run = (c) => bash(c, r);
+  const confirmed = (target) => `rm -rf ${target} # open-adhd:confirmed ${target}`;
+  const cache = path.join(wt, ".next-pw-ss101");
+
+  for (const command of [confirmed(cache), confirmed(path.join(wt, "build")), `rm -rf -- ${cache} # open-adhd:confirmed ${cache}`,
+    `sudo rm -rf ${cache} # open-adhd:confirmed ${cache}`]) assert.deepEqual(run(command), {}, command);
+  for (const command of [`rm -rf ${cache}`, `rm -rf ${cache} # open-adhd:confirmed ${wt}/build`]) assert.match(run(command).block || "", /irreversible command/, command);
+
+  const refused = [
+    confirmed(wt), confirmed(`${wt}/`), confirmed(`${wt}/src`), confirmed(`${wt}/dist`), confirmed(`${wt}/.next-nested`), confirmed(`${wt}/.next-link`),
+    confirmed(`${wt}/x.log`), confirmed(`${cache}/`), confirmed(`${wt}/./.next-pw-ss101`), confirmed(`${wt}//.next-pw-ss101`), confirmed(`${cache}/../src`),
+    confirmed(`${wt}/.next-*`), confirmed(`${wt}/{build,src}`), confirmed(`${wt}/.next-missing`), confirmed(`${wtLink}/.next-pw-ss101`),
+    `cd ${wt} && rm -rf .next-pw-ss101 # open-adhd:confirmed .next-pw-ss101`, `find ${cache} -delete # open-adhd:confirmed ${cache}`,
+    `rimraf ${cache} # open-adhd:confirmed ${cache}`, `C=${cache}; rm -rf "$C" # open-adhd:confirmed ${cache}`,
+  ];
+  for (const command of refused) assert.match(run(command).block || "", /forbidden target|cannot be determined/, command);
+
+  // A work tree that is home, or holds home, lends nothing: home's own ignored folders stay outside.
+  const above = path.dirname(HOME);
+  execFileSync("git", ["init", "-q", above]);
+  t.after(() => fs.rmSync(path.join(above, ".git"), { recursive: true, force: true }));
+  fs.writeFileSync(path.join(above, ".git", "info", "exclude"), "ignored-*/\n");
+  fs.mkdirSync(path.join(above, "ignored-cache"), { recursive: true });
+  fs.mkdirSync(path.join(HOME, "ignored-home"), { recursive: true });
+  for (const target of [path.join(above, "ignored-cache"), path.join(HOME, "ignored-home"), "~/ignored-home"]) {
+    assert.match(run(confirmed(target)).block || "", /forbidden target|cannot be determined/, target);
+  }
+});
+
+test("a confirmed rm -rf may name a session's own folder directly under ~/.cache/huggingface, never a shared one (papercuts #615, #633)", async (t) => {
+  const { HF } = await import("./commands.mjs");
+  const savedRoot = HF.root;
+  t.after(() => { HF.root = savedRoot; });
+  const r = repo();
+  const hf = path.join(HOME, ".cache", "huggingface");
+  const outsideDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "outside-")));
+  for (const dir of ["lp1213-swift/blobs", "hn43.bench_2", "hub/models--org--name", "xet", ".locks"]) fs.mkdirSync(path.join(hf, dir), { recursive: true });
+  fs.writeFileSync(path.join(hf, "token"), "x");
+  fs.symlinkSync(outsideDir, path.join(hf, "linked"));
+  fs.mkdirSync(path.join(hf, "My Copy"));
+  const run = (c) => bash(c, r);
+  const confirmed = (target) => `rm -rf ${target} # open-adhd:confirmed ${target}`;
+  const own = path.join(hf, "lp1213-swift");
+
+  for (const command of [confirmed(own), confirmed("~/.cache/huggingface/lp1213-swift"), confirmed(path.join(hf, "hn43.bench_2")),
+    `rm -rf ${own} ${hf}/hn43.bench_2 # open-adhd:confirmed ${own} ${hf}/hn43.bench_2`]) assert.deepEqual(run(command), {}, command);
+  for (const command of [`rm -rf ${own}`, `rm -rf ~/.cache/huggingface/lp1213-swift`, `rm -rf ${own} # open-adhd:confirmed ${hf}/hn43.bench_2`]) {
+    assert.match(run(command).block || "", /irreversible command/, command);
+  }
+  const refused = [
+    confirmed(hf), confirmed(`${hf}/`), confirmed("~/.cache/huggingface"), confirmed("~/.cache"), confirmed(`${hf}/hub`), confirmed(`${hf}/xet`),
+    confirmed(`${hf}/hub/models--org--name`), confirmed(`${own}/blobs`), confirmed(`${hf}/.locks`), confirmed(`${hf}/token`), confirmed(`${hf}/linked`),
+    confirmed(`${hf}/missing`), confirmed(`${hf}/*`), confirmed(`${hf}/lp*`), confirmed(`${own}/`), confirmed(`${hf}/./lp1213-swift`), confirmed(`${hf}/hub/../lp1213-swift/..`),
+    confirmed(`"${hf}/My Copy"`), confirmed("$HOME/.cache/huggingface/lp1213-swift"), `M=${own}; rm -rf "$M" # open-adhd:confirmed ${own}`,
+    `cd ${hf} && rm -rf lp1213-swift # open-adhd:confirmed lp1213-swift`, `find ${own} -delete # open-adhd:confirmed ${own}`,
+    `rimraf ${own} # open-adhd:confirmed ${own}`,
+  ];
+  for (const command of refused) assert.match(run(command).block || "", /forbidden target|cannot be determined/, command);
+  // A cache folder that is itself a link lends nothing.
+  const realCache = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "hf-real-")));
+  fs.mkdirSync(path.join(realCache, "copy"));
+  const linkedCache = path.join(outsideDir, "hf-link");
+  fs.symlinkSync(realCache, linkedCache);
+  HF.root = () => linkedCache;
+  assert.match(run(confirmed(path.join(linkedCache, "copy"))).block || "", /forbidden target|cannot be determined/);
+});
+
+test("a search pattern with an escaped backtick reads as text; a backtick that bash would run still blocks (papercut #620)", () => {
+  const r = repo();
+  for (const command of ['rg -n "foo\\`" core', 'rg -n "\\`foo\\`" core', "rg -n 'foo\\`' core", 'rg -n "a\\`|b" core | head', "rg -n $'foo\\`' core",
+    'grep -rn "SS_DONE\\`" bin', 'rg -n "\\$\\`" core', 'rg "\\`\\`\\`" README.md']) assert.deepEqual(bash(command, r), {}, command);
+  // \\ is a literal backslash, so the backtick after it opens a command substitution that never closes: bash rejects it.
+  assert.match(bash('rg -n "foo\\\\`" core', r).block || "", /not closed/);
+});
