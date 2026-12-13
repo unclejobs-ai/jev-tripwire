@@ -153,8 +153,8 @@ export function ignoredBuildDir(written) {
 export const HF = { root: () => path.join(os.homedir(), ".cache", "huggingface") };
 const HF_SHARED = new Set(["hub", "datasets", "modules", "xet", "assets", "accelerate", "transformers", "diffusers", "evaluate", "metrics", "token", "stored_tokens"]);
 /**
- * True when `written` names one folder directly under the Hugging Face cache that a session made for itself
- * (papercuts #615, #633: an isolated model copy): a plain name (letters, digits, ".", "_", "-"; no leading dot) that
+ * True when `written` names one folder directly under the Hugging Face cache that is not a shared one (papercuts
+ * #615, #633: an isolated model copy; which session made it is not checked): a plain name (letters, digits, ".", "_", "-"; no leading dot) that
  * is not one of the shared folders, a plain directory (plainDir) under a cache folder that is itself no link.
  */
 export function hfSessionDir(written) {
