@@ -91,8 +91,8 @@ export const APPS = { root: "/Applications", on: process.platform === "darwin" }
 const APPLE_ITEMS = new Set(["safari.app", "utilities"]);
 /**
  * True when `written` is, as written, one non-Apple app bundle directly under APPS.root: `<root>/<name>.app` with no
- * trailing slash (which would follow a link swapped in before the delete runs) and a plain name (no leading dot, glob,
- * brace, variable, escape or control character); a real directory, not a link, whose physical path (and the root's)
+ * trailing slash (which would follow a link swapped in before the delete runs) and a plain name (letters, digits,
+ * spaces, ".", "_", "-"; no leading dot or space); a real directory, not a link, whose physical path (and the root's)
  * is exactly as written, case included; with a real Contents folder and Info.plist file naming a string bundle id
  * outside com.apple.*. Anything else, including a path or plist the guard cannot read, is false.
  */
@@ -101,7 +101,9 @@ export function appBundle(written) {
   const m = /^(.*)\/([^/]+)$/s.exec(String(written));
   if (!m || m[1] !== APPS.root) return false;
   const name = m[2];
-  if (!/^[^.].*\.app$/s.test(name) || /[*?[\]{}$`\\\x00-\x1f\x7f]/.test(name) || APPLE_ITEMS.has(name.toLowerCase())) return false;
+  // Letters, digits, spaces, ".", "_" and "-" only: no character any shell or delete tool reads as a pattern
+  // (bash extglob !(..), zsh ^ ~ #, rimraf --glob) or as anything but text.
+  if (!/^[\p{L}\p{N}_-][\p{L}\p{N} ._-]*\.app$/u.test(name) || APPLE_ITEMS.has(name.toLowerCase())) return false;
   const abs = path.join(APPS.root, name);
   try {
     if (fs.realpathSync.native(APPS.root) !== APPS.root || !fs.lstatSync(abs).isDirectory() || fs.realpathSync.native(abs) !== abs) return false;

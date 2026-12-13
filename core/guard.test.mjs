@@ -222,9 +222,13 @@ test("a block of the original check always stands, except a kill-switch name use
   // Property: across every fixture, whatever the original check blocks stays blocked, unless the only reason was the
   // switch name and the bash reading shows it is text (switchMentionOnly), or the words of an irreversible command are
   // quoted text that a printing command holds (destructiveTextOnly; mustPassQuoteOnly).
-  for (const command of [...Object.values(cases).flat(), ...switchCases.writesBlock]) {
+  // Papercut #662: for bash, a target with escaped spaces is read as the words the shell reads (the text reading
+  // split it at the backslash). Confirmed app bundles need a folder and are covered in their own test below.
+  const literalOnly = ["rm -rf build\\ dir # open-adhd:confirmed \"build dir\"", "rm -rf build\\ dir/x # open-adhd:confirmed 'build dir/x'"];
+  for (const command of literalOnly) assert.ok(legacyCheck(command, d, d) && !legacyCheck(command, d, d, () => lex(command)) && !bash(command).block, command);
+  for (const command of [...Object.values(cases).flat(), ...switchCases.writesBlock, ...literalOnly]) {
     const v = legacyCheck(command, d, d);
-    if (v && !(v.rule === "killswitch" && switchMentionOnly(lex(command))) && !cases.mustPassQuoteOnly.includes(command)) assert.ok(bash(command).block, command);
+    if (v && !(v.rule === "killswitch" && switchMentionOnly(lex(command))) && !cases.mustPassQuoteOnly.includes(command) && !literalOnly.includes(command)) assert.ok(bash(command).block, command);
   }
 });
 
@@ -1209,6 +1213,8 @@ test("a confirmed delete may name one non-Apple app bundle directly under /Appli
   fs.writeFileSync(path.join(apps, "Tricky.app", "Contents", "Info.plist"), plist("com.apple.mail").replace("<dict>", "<dict>\n<!-- <key>CFBundleIdentifier</key><string>com.example.x</string> -->"));
   bundle(path.join(apps, "Number.app"), "");
   fs.writeFileSync(path.join(apps, "Number.app", "Contents", "Info.plist"), plist("x").replace("<string>x</string>", "<integer>0</integer>"));
+  // A real folder whose name is a pattern to bash extglob or rimraf --glob.
+  bundle(path.join(apps, "!(Foo).app"), "com.example.pattern");
   bundle(path.join(apps, "LinkedPlist.app"), "");
   fs.symlinkSync(path.join(apps, "Foo.app", "Contents", "Info.plist"), path.join(apps, "LinkedPlist.app", "Contents", "Info.plist"));
   fs.mkdirSync(path.join(apps, "Utilities"));
@@ -1225,6 +1231,7 @@ test("a confirmed delete may name one non-Apple app bundle directly under /Appli
     confirmed(`${apps}/Foo.app`), confirmed(`"${apps}/Trilium Notes.app"`),
     `rm -rf ${apps}/Trilium\\ Notes.app # open-adhd:confirmed "${apps}/Trilium Notes.app"`,
     `sudo rm -rf ${apps}/Foo.app # open-adhd:confirmed ${apps}/Foo.app`,
+    `rm -r ${apps}/Foo.app # open-adhd:confirmed ${apps}/Foo.app`, `rm -rf -- ${apps}/Foo.app # open-adhd:confirmed ${apps}/Foo.app`,
   ]) assert.deepEqual(run(command), {}, command);
   // Never without the marker, and the marker must name that exact bundle.
   for (const command of [`rm -rf ${apps}/Foo.app`, `rm -rf "${apps}/Trilium Notes.app"`, `rm -rf ${apps}/Foo.app # open-adhd:confirmed ${apps}/Bar.app`,
@@ -1243,6 +1250,9 @@ test("a confirmed delete may name one non-Apple app bundle directly under /Appli
     confirmed(`${apps}/Foo.app/`), `mv ${apps}/Foo.app ${apps}/x && ln -s ${outsideDir} ${apps}/Foo.app && rm -rf ${apps}/Foo.app/ # open-adhd:confirmed ${apps}/Foo.app/`,
     `find -L ${apps}/Foo.app -delete # open-adhd:confirmed ${apps}/Foo.app`, `find ${apps}/Foo.app -delete # open-adhd:confirmed ${apps}/Foo.app`,
     `find ${apps}/Foo.app -exec rm -rf {} + # open-adhd:confirmed ${apps}/Foo.app`,
+    // Review round 1 (Opus): only rm may name a bundle (rimraf --glob reads patterns), and a name is never a pattern.
+    `rimraf ${apps}/Foo.app # open-adhd:confirmed ${apps}/Foo.app`, `sudo rimraf --glob '${apps}/!(Foo).app' # open-adhd:confirmed '${apps}/!(Foo).app'`,
+    confirmed(`'${apps}/!(Foo).app'`),
     confirmed(`${apps}/foo.app`), confirmed(`${apps}/safari.app`), confirmed(`${apps}/Tricky.app`), confirmed(`${apps}/Number.app`), confirmed(`${apps}/LinkedPlist.app`),
   ];
   for (const command of refused) assert.match(run(command).block || "", /forbidden target|cannot be determined/, command);

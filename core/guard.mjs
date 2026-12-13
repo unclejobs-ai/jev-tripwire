@@ -1,6 +1,9 @@
 // open-adhd core · shell command guard. Two parts:
-// 1. `legacyCheck` is the original text check. Whatever it blocks stays blocked, with one exception: a command that
-//    only mentions the kill switch (switchMentionOnly) is not blocked for the mention; `detect` still reads it.
+// 1. `legacyCheck` is the original text check. Whatever it blocks stays blocked, with three exceptions: a command that
+//    only mentions the kill switch (switchMentionOnly) is not blocked for the mention (`detect` still reads it); for
+//    bash, a delete target is read as the literal words the shell reads (quoted or escaped spaces), for the forbidden
+//    check and the marker match; and a confirmed `rm -rf` may name one non-Apple app bundle under /Applications on
+//    macOS (commands.mjs appBundle).
 // 2. `detect` adds what the text check misses: quoting, wrappers, interpreters, xargs/find -exec, cd, ~user.
 import fs from "node:fs";
 import os from "node:os";
@@ -974,7 +977,8 @@ class Detector {
       if (!recursive) return;
       const k = args.findIndex((x) => x.value === "--");
       const targets = args.filter((x, j) => (k >= 0 && j > k) || (!isOpt(x.value) && (k < 0 || j < k)));
-      return this.deletes("rm -rf", targets, env, o, false);
+      // Only rm may name an app bundle: rimraf --glob reads patterns, and find -L or -exec can follow links inside it.
+      return this.deletes("rm -rf", targets, env, o, false, name === "rm");
     }
     if (name === "find") return this.find(args, c, env, o);
     if (name === "git") return this.git(args, c, env, o);
@@ -1180,11 +1184,10 @@ class Detector {
     this.confirm(what, targets.map((x) => x.value), o);
   }
 
-  deletes(what, targets, env, o, allowDot) {
+  deletes(what, targets, env, o, allowDot, apps = false) {
     if (o.xargs) hit("unknown", what);
     for (const t of targets) {
-      // Only rm may name an app bundle: find -L and -exec forms can follow links inside it.
-      const bad = this.forbidden(t, env, allowDot, what === "rm -rf");
+      const bad = this.forbidden(t, env, allowDot, apps);
       if (bad) hit("forbidden-delete", what, bad);
     }
     if (targets.some((t) => t.glob || t.brace)) hit("unknown", what);
