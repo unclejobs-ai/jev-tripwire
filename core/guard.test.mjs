@@ -1387,20 +1387,27 @@ test("a confirmed rm -rf may name a Trash item, a cache item or a Workspace depe
   const tDir = mk(path.join(trash, "old-build_2", "inner")), tFile = mk(path.join(trash, "notes.txt"), true);
   fs.symlinkSync(outsideDir, path.join(trash, "linked"));
   mk(path.join(trash, "My Copy"));
-  // Caches: any depth, not com.apple.*.
+  // Caches: a developer-tool cache folder or anything in one; no Apple, app or other cache.
   const cElectron = mk(path.join(caches, "electron")), cBrew = mk(path.join(caches, "Homebrew", "downloads", "b25016eb-pkg.tar.gz"), true);
-  mk(path.join(caches, "com.apple.Safari"));
+  const cSwc = mk(path.join(caches, "swc-native-501"));
+  mk(path.join(caches, "com.apple.Safari")); mk(path.join(caches, "CloudKit")); mk(path.join(caches, "com.google.Chrome", "Default", "Cache.db-wal"), true);
+  const cPip = mk(path.join(caches, "pip", "http")) && path.join(caches, "pip");
   fs.symlinkSync(outsideDir, path.join(caches, "linked"));
   // Workspace: a dependency or build folder beside its manifest.
   const app = path.join(ws, "experiments", "gui"), crate = path.join(ws, "tools", "crate"), py = path.join(ws, "py");
   mk(path.join(app, "package.json"), true); mk(path.join(crate, "Cargo.toml"), true); mk(path.join(py, "pyproject.toml"), true);
   const nm = mk(path.join(app, "node_modules", "left-pad")) && path.join(app, "node_modules");
   const next = mk(path.join(app, ".next")), cargoTarget = mk(path.join(crate, "target", "release")) && path.join(crate, "target"), pyDist = mk(path.join(py, "dist"));
+  mk(path.join(crate, "node_modules")); mk(path.join(app, "package.json.real"), true);
+  const linkedManifest = path.join(ws, "lm"); mk(path.join(linkedManifest, "node_modules")); fs.symlinkSync(path.join(app, "package.json.real"), path.join(linkedManifest, "package.json"));
   const bare = path.join(ws, "bare"); mk(path.join(bare, "node_modules")); mk(path.join(bare, "target"));
   const nested = path.join(ws, "nested"); mk(path.join(nested, "package.json"), true); mk(path.join(nested, "node_modules", ".git"));
+  const deep = path.join(ws, "deep"); mk(path.join(deep, "package.json"), true); mk(path.join(deep, "node_modules", "vendor", "pkg", ".git"));
+  const wtFile = path.join(ws, "wtfile"); mk(path.join(wtFile, "package.json"), true); mk(path.join(wtFile, "node_modules", "wt", ".git"), true);
   mk(path.join(ws, "node_modules")); mk(path.join(ws, "proj", "src"));
   const tracked = path.join(ws, "tracked"); mk(path.join(tracked, "package.json"), true); mk(path.join(tracked, "dist", "kept.js"), true);
-  execFileSync("git", ["init", "-q", tracked]); execFileSync("git", ["-C", tracked, "add", "-f", "dist/kept.js"]);
+  mk(path.join(tracked, "node_modules", "kept.js"), true);
+  execFileSync("git", ["init", "-q", tracked]); execFileSync("git", ["-C", tracked, "add", "-f", "dist/kept.js", "node_modules/kept.js"]);
   const ignored = path.join(ws, "ignored"); mk(path.join(ignored, "package.json"), true); mk(path.join(ignored, "node_modules", "x"));
   execFileSync("git", ["init", "-q", ignored]);
   const linkedWs = path.join(ws, "linked"); fs.symlinkSync(app, linkedWs);
@@ -1408,14 +1415,17 @@ test("a confirmed rm -rf may name a Trash item, a cache item or a Workspace depe
   const run = (c) => bash(c, r);
   const confirmed = (target) => `rm -rf ${target} # open-adhd:confirmed ${target}`;
 
-  for (const target of [path.dirname(tDir), tFile, cElectron, cBrew, path.join(caches, "Homebrew"), nm, next, cargoTarget, pyDist,
+  for (const target of [path.dirname(tDir), tFile, cElectron, cBrew, path.join(caches, "Homebrew"), cSwc, cPip, nm, next, cargoTarget,
     path.join(ignored, "node_modules")]) assert.deepEqual(run(confirmed(target)), {}, target);
   assert.deepEqual(run(`rm -rf ${nm} ${next} # open-adhd:confirmed ${nm} ${next}`), {});
+  assert.deepEqual(run(`sudo rm -rf ${nm} # open-adhd:confirmed ${nm}`), {});
   // Unconfirmed, or confirmed for another target: still the irreversible block.
   for (const command of [`rm -rf ${nm}`, `rm -rf ${nm} # open-adhd:confirmed ${next}`]) assert.match(run(command).block || "", /irreversible command/, command);
   const refused = [
     trash, `${trash}/`, tDir, path.join(trash, "linked"), `"${trash}/My Copy"`, path.join(trash, "missing"), `${trash}/*`,
     caches, path.join(HOME, "Library"), path.join(caches, "com.apple.Safari"), path.join(caches, "linked"), `${cElectron}/`,
+    path.join(caches, "CloudKit"), path.join(caches, "com.google.Chrome", "Default", "Cache.db-wal"), pyDist, path.join(crate, "node_modules"),
+    path.join(linkedManifest, "node_modules"), path.join(deep, "node_modules"), path.join(wtFile, "node_modules"), path.join(tracked, "node_modules"),
     ws, path.join(ws, "node_modules"), path.join(ws, "proj"), path.join(ws, "proj", "src"), path.join(bare, "node_modules"), path.join(bare, "target"),
     path.join(nested, "node_modules"), path.join(tracked, "dist"), path.join(linkedWs, "node_modules"), `${app}/./node_modules`, `${app}/node_modules/`,
     path.join(HOME, ".ssh"), path.join(HOME, "Library", "Keychains"), HOME, "~/.Trash/notes.txt", "$HOME/.Trash/notes.txt", "~/Workspace/experiments/gui/node_modules",
@@ -1424,6 +1434,17 @@ test("a confirmed rm -rf may name a Trash item, a cache item or a Workspace depe
   refused.push(`N=${nm}; rm -rf "$N" # open-adhd:confirmed ${nm}`, `cd ${app} && rm -rf node_modules # open-adhd:confirmed node_modules`,
     `find ${nm} -delete # open-adhd:confirmed ${nm}`, `rm -rf ${nm} ${HOME}/.ssh # open-adhd:confirmed ${nm} ${HOME}/.ssh`);
   for (const command of refused) assert.match(run(command).block || "", /forbidden target|cannot be determined/, command);
+  // Review r1 (Neon) P0: only a lone command may name these; anything before it could swap a parent folder for a link.
+  const swap = path.join(cPip, "Keychains");
+  for (const command of [
+    `mv ${cPip} ${cPip}.bak && ln -s ${path.join(HOME, "Library")} ${cPip} && rm -rf ${swap} # open-adhd:confirmed ${swap}`,
+    `true && ${confirmed(nm)}`, `true; ${confirmed(nm)}`, `true || ${confirmed(nm)}`, `ln -s ${HOME} ${nm}/x\n${confirmed(nm)}`,
+    `echo x | ${confirmed(nm)}`, `rm -rf ${nm} 2>/dev/null # open-adhd:confirmed ${nm}`, `rm -rf ${nm} $(true) # open-adhd:confirmed ${nm}`,
+    `bash -c 'rm -rf ${nm}' # open-adhd:confirmed ${nm}`, `ssh air 'rm -rf ${nm}' # open-adhd:confirmed ${nm}`,
+  ]) assert.ok(run(command).block, command);
+  // Review r1 P1: never the project or the folder the command starts in, or anything around them.
+  assert.match(bash(confirmed(nm), path.join(nm, "left-pad")).block || "", /forbidden target/);
+  assert.match(bash(confirmed(cPip), path.join(cPip, "http")).block || "", /forbidden target/);
 });
 
 test("a search pattern with an escaped backtick reads as text; a backtick that bash would run still blocks (papercut #620)", () => {
