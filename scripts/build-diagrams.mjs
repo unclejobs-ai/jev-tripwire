@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Builds the README diagrams (dark + light) into assets/. Monochrome, transparent background, no dependencies.
+// Builds the README diagrams and demo captures (dark + light) into assets/. Monochrome, transparent background, no dependencies.
+// The demo text is copied from real runs: Claude Code hook output and a Pi session in a throwaway repo and HOME.
 // Usage: node scripts/build-diagrams.mjs
 import fs from "node:fs";
 import path from "node:path";
@@ -35,24 +36,45 @@ function kit(t) {
 function chev(x, y, rot, a) {
   return '<path d="M-8 -4L0 0L-8 4" transform="translate(' + x + " " + y + ") rotate(" + rot + ')" fill="none" ' + a(0.5) + ' stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>';
 }
+// A terminal capture: [style, text] rows wrapped at 84 columns; continuation lines keep the row's leading spaces + 2.
+// Styles: "b" bold, "m" muted, anything else plain.
+function term(t, head, label, rows) {
+  const lines = [];
+  for (const [style, text] of rows) {
+    const indent = " ".repeat(text.length - text.trimStart().length + 2);
+    let rest = text;
+    while (rest.length > 84) { let cut = rest.lastIndexOf(" ", 84); if (cut < 20) cut = 84; lines.push([style, rest.slice(0, cut)]); rest = indent + rest.slice(cut).trimStart(); }
+    lines.push([style, rest]);
+  }
+  const h = 44 + 18 + lines.length * 19 + 16;
+  const body = lines.map(([style, s], i) => s.trim() ? '<text x="40" y="' + (75 + i * 19) + '" font-family="' + MONO + '" font-size="12.5" xml:space="preserve" fill="' + (style === "m" ? t.muted : t.fg) + '"' + (style === "b" ? ' font-weight="600"' : "") + ">" + esc(s) + "</text>" : "").filter(Boolean);
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 ' + h + '" width="720" height="' + h + '" role="img" aria-label="' + esc(label) + '">\n' +
+    kit(t).head(24, 28, head) + "\n" + '<rect x="24.5" y="44.5" width="671" height="' + (h - 53) + '" rx="10" fill="' + t.fg + '" fill-opacity="0.04" stroke="' + t.fg + '" stroke-opacity="0.22"/>\n' + body.join("\n") + "\n</svg>\n";
+}
+const DEMOS = {
+  "demo-resume": ["NEXT SESSION · PI RESUME PICKER", "Pi asks 'Resume thread?' with the last unfinished thread and three choices: Continue, Done, Drop", [
+    ["", "Resume thread?                                                  1 open"], ["", ""],
+    ["b", "Ship the inbox v1 slice: list, read and…"], ["m", "today · inbox-app"], ["", ""],
+    ["m", "Esc  Later (116s)"], ["", ""],
+    ["b", "→ Continue  ·  Keep open"], ["", "  Done  ·  Mark finished"], ["", "  Drop  ·  Close unfinished"], ["", ""],
+    ["m", "after Done:"], ["", "✓ closed · Ship the inbox v1 slice: list, read and…"],
+  ]],
+  "demo-pull": ["MID-TASK PULL → PARK · CLAUDE CODE", "A mid-task pull toward Svelte gets a one-line note naming the current thread, and is parked in one command", [
+    ["b", "› Ship the inbox v1 slice: list, read and archive messages"], ["m", "  (becomes this session's thread)"], ["", ""],
+    ["b", "› should we rewrite the UI in Svelte first? found a new framework that looks great"],
+    ["", "  open-adhd · thread: Ship the inbox v1 slice: list, read and archive messages · park this instead? open-adhd park \"<idea>\""], ["", ""],
+    ["b", "$ open-adhd park \"Rewrite the UI in Svelte\""], ["", "Parked: Rewrite the UI in Svelte"],
+  ]],
+  "demo-guard": ["GUARD · AGENT TOOL CALLS DENIED · CLAUDE CODE", "rm -rf on a home path is denied outright; a force push is denied until the agent shows the target and confirms it", [
+    ["b", "agent ▸ rm -rf ~/code"],
+    ["", "  ✗ open-adhd (forbidden target: ~/code) — filesystem root, home, outside-project paths, or unexpanded variables cannot be confirmed away by an agent. Ask the user to run it directly."], ["", ""],
+    ["b", "agent ▸ git push --force origin main"],
+    ["", "  ✗ open-adhd (irreversible command: force push) — first show the exact target (ls, git status, git log, SELECT count). Then re-run with this command last and the marker at the very end: `# open-adhd:confirmed origin main`. …"],
+  ]],
+};
 const svg = (h, label, k, body) => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 ' + h + '" width="720" height="' + h + '" role="img" aria-label="' + esc(label) + '">\n' + k.defs + "\n" + body.join("\n") + "\n</svg>\n";
 
 const DIAGRAMS = {
-  "flow-loop": (k) => {
-    const b = [k.head(24, 28, "THREE SKILLS")];
-    const cols = [[48, "focus", "the one thing, and what pulls you off it", "mid-task, any time"], [276, "ship", "the checklist for where the product is", "you ask for it"], [504, "learn", "predict first, then try", "you ask for it"]];
-    cols.forEach(([x, name, note, who]) => { b.push(k.pill(x, 80, 150, name, name === "focus" ? "focal" : ""), k.note(x + 75, 134, note, "middle"), k.note(x + 75, 156, who, "middle", true)); });
-    return svg(190, "OpenAdhd skills: focus for the one thing and its pulls, ship for the checklist of the product's stage, learn for understanding by predicting first", k, b);
-  },
-  "flow-triage": (k) => {
-    const b = [k.head(24, 28, "WHEN SOMETHING NEW PULLS YOU")];
-    b.push(k.pill(24, 116, 150, "new tool · idea · link"), k.arrow(180, 130, 208), k.pill(214, 116, 140, "30-second triage", "focal"));
-    b.push(k.note(284, 166, "doubt · delete · simplify"), k.note(284, 182, "speed · automate"));
-    [[56, "NOW", "replaces the current NOW", ""], [116, "NOT NOW", "parked in notnow.md", ""], [176, "NEVER", "dropped, reason recorded", "hatch"]].forEach(([y, s, n, kind]) => {
-      b.push(k.curve(360, 130, 434, y + 14), k.pill(440, y, 92, s, kind), k.note(546, y + 18, n, "start"));
-    });
-    return svg(232, "A new pull goes through a 30-second triage and becomes NOW, NOT NOW, or NEVER", k, b);
-  },
   "flow-guard": (k) => {
     const b = [k.head(24, 28, "BEFORE A COMMAND RUNS")];
     b.push(k.pill(24, 126, 88, "tool call"), k.arrow(118, 140, 142), k.pill(148, 126, 80, "guard", "focal"));
@@ -68,4 +90,7 @@ const DIAGRAMS = {
 for (const [name, build] of Object.entries(DIAGRAMS)) {
   for (const [theme, t] of Object.entries(THEMES)) fs.writeFileSync(path.join(OUT, name + "-" + theme + ".svg"), build(kit(t)));
 }
-console.log("built " + Object.keys(DIAGRAMS).length * 2 + " diagrams in assets/");
+for (const [name, [head, label, rows]] of Object.entries(DEMOS)) {
+  for (const [theme, t] of Object.entries(THEMES)) fs.writeFileSync(path.join(OUT, name + "-" + theme + ".svg"), term(t, head, label, rows));
+}
+console.log("built " + (Object.keys(DIAGRAMS).length + Object.keys(DEMOS).length) * 2 + " diagrams in assets/");
