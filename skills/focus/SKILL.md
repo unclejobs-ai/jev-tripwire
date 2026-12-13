@@ -4,7 +4,7 @@ description: Keep the one thing you are doing in view, and settle whatever pulls
 license: MIT
 compatibility: "Requires Node >= 20 and the open-adhd CLI"
 metadata:
-  version: "0.5.0"
+  version: "0.6.0"
 ---
 
 # /open-adhd:focus — one thread, and what to do when something pulls

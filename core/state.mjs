@@ -6,7 +6,7 @@ import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { resolveLang } from "./i18n.mjs";
 
-export const VERSION = "0.5.0";
+export const VERSION = "0.6.0";
 export const DEFAULT_BUDGET = 1; // active build bets; more ideas wait in the queue
 export const QUEUE_MAX = 2;
 export const DEFAULT_BET_WEEKS = 2;

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 249" width="720" height="249" role="img" aria-label="A mid-task pull toward Svelte gets a one-line note naming the current thread, and is parked in one command">
+<text x="24" y="28" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="11" letter-spacing="0.06em" fill="#737373">MID-TASK PULL → PARK · CLAUDE CODE</text>
+<rect x="24.5" y="44.5" width="671" height="196" rx="10" fill="#252525" fill-opacity="0.04" stroke="#252525" stroke-opacity="0.22"/>
+<text x="40" y="75" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12.5" xml:space="preserve" fill="#252525" font-weight="600">› Ship the inbox v1 slice: list, read and archive messages</text>
+<text x="40" y="94" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12.5" xml:space="preserve" fill="#737373">  (becomes this session's thread)</text>
+<text x="40" y="132" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12.5" xml:space="preserve" fill="#252525" font-weight="600">› should we rewrite the UI in Svelte first? found a new framework that looks great</text>
+<text x="40" y="151" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12.5" xml:space="preserve" fill="#252525">  open-adhd · thread: Ship the inbox v1 slice: list, read and archive messages ·</text>
+<text x="40" y="170" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12.5" xml:space="preserve" fill="#252525">    park this instead? open-adhd park "&lt;idea&gt;"</text>
+<text x="40" y="208" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12.5" xml:space="preserve" fill="#252525" font-weight="600">$ open-adhd park "Rewrite the UI in Svelte"</text>
+<text x="40" y="227" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace" font-size="12.5" xml:space="preserve" fill="#252525">Parked: Rewrite the UI in Svelte</text>
+</svg>

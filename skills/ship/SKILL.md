@@ -5,7 +5,7 @@ license: MIT
 compatibility: "Requires Node >= 20 and the open-adhd CLI"
 disable-model-invocation: true
 metadata:
-  version: "0.5.0"
+  version: "0.6.0"
 ---
 
 # /open-adhd:ship — the checklist for where the product is now

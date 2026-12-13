@@ -142,7 +142,7 @@ function runDoctor() {
     });
     const responses = out.trim().split("\n").map((l) => JSON.parse(l));
     const tools = responses[1]?.result?.tools?.map((t) => t.name) || [];
-    report(tools.length === 3, "open-adhd-mcp stdio handshake", `tools: ${tools.join(", ")}`);
+    report(["openadhd_state", "openadhd_act"].every((n) => tools.includes(n)), "open-adhd-mcp stdio handshake", `tools: ${tools.join(", ")}`);
   } catch (e) {
     report(false, "open-adhd-mcp stdio handshake", e.message);
   }

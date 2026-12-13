@@ -106,7 +106,7 @@ for (const a of fs.existsSync(agentsDir) ? fs.readdirSync(agentsDir) : []) {
 // 3. Validate public OSS hygiene across all shipped dirs, manifests, docs, and tracked .openadhd state
 const scanDirs = ["skills", "agents", "core", "adapters", "workflows", ".claude-plugin", "hooks"];
 const scanFiles = [
-  "AGENTS.md", "README.md", "DESIGN.md", "PHILOSOPHY.md", "LICENSE",
+  "AGENTS.md", "README.md", "DESIGN.md", "GUARDS.md", "PHILOSOPHY.md", "LICENSE",
   "package.json", "install.mjs",
   ".openadhd/state.json", ".openadhd/lessons.jsonl", ".openadhd/decisions.jsonl", ".openadhd/now.jsonl",
 ];

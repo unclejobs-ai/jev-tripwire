@@ -43,7 +43,7 @@ import SourceLinks from '../../../components/SourceLinks.astro';
     | `stats` | `open-adhd stats [--json]` | Aggregates rule counts from <code>.openadhd/<wbr/>runtime/<wbr/>events.jsonl</code>. |
     | `week` | `open-adhd week` <code class="nowrap">{'[--days 7] [--json]'}</code> | Last 7 days of this repo from the home records (no init): threads closed and still open, ideas parked and dropped, and for each automatic note how often it fired and what followed. A one-line version, the Monday line, is shown to the person once a week per repo. |
     | `hook` | `open-adhd hook [--format claude\|agy] <Event>` | Reads stdin JSON hook payload and outputs protocol response (fail-open; a shell call, or a pre-tool payload it cannot read, is denied when its check fails). |
-    | `version` | `open-adhd version` / `open-adhd --version` | Prints `0.5.0`. |
+    | `version` | `open-adhd version` / `open-adhd --version` | Prints `0.6.0`. |
     | `install.mjs` | `node install.mjs [--apply] [--doctor]`<br/>`[--only <targets>] [--uninstall]` | Dry-run plan by default; targets: `cli`, `agy`, `claude`, `codex`, `opencode`, `pi`. `--doctor` checks Node, links, JSON, and MCP handshake. |
   </TabItem>
 </Tabs>
