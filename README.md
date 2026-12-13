@@ -102,7 +102,7 @@ Three skills come with it: `/open-adhd:focus` (lost, stuck or pulled; the model 
 ## What it does not do
 
 - **It is not a security boundary.** The guards read command text. A delete done inside a script or a program is not caught, and the confirmation marker is a comment an agent can write: it makes the agent stop and look; it does not prove a human approved. Use your agent's permission system and sandbox for real protection. Every block and known gap: [GUARDS.md](GUARDS.md).
-- **Root, home and paths outside the project cannot be confirmed by an agent** (the *forbidden target* block in tour 3). A person runs those. The only exceptions are three narrow folder kinds listed in [GUARDS.md](GUARDS.md).
+- **Root, home and paths outside the project cannot be confirmed by an agent** (the *forbidden target* block in tour 3). A person runs those. The only exceptions are a few narrow folder kinds (an app bundle, another work tree's ignored build cache, a Hugging Face cache copy, and regenerable items: Trash, `~/Library/Caches`, dependency or build folders under `~/Workspace`) listed in [GUARDS.md](GUARDS.md).
 - **No picker where nobody is there to answer.** Headless runs (`pi -p`, `claude -p`) capture no thread, and a Pi session started with `OPENADHD_RESUME=widget` (an unattended worker or lead) gets a one-line widget instead of the picker.
 - **It never decides.** Every note offers; nothing parks, closes or drops without a command from you or your agent. Through the MCP tool `openadhd_act` an agent *can* change state, so gate that tool with your agent's permission prompt if you want a human in the loop.
 - **No network, no telemetry, no runtime dependencies.** Node 20+ built-ins only. State lives in `~/.openadhd` (per-repo frame in `.openadhd/`).

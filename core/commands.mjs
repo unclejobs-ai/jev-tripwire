@@ -88,10 +88,11 @@ export function forbiddenTarget(targets, cwd, root, allowDot = false, apps = fal
 /**
  * The folders outside the project a confirmed `rm -rf` may name, each written as an absolute path: one app
  * bundle directly under /Applications (appBundle), a git-ignored folder in another git work tree (ignoredBuildDir),
- * or one folder of a session's own directly under the Hugging Face cache (hfSessionDir).
+ * one non-shared folder directly under the Hugging Face cache (hfSessionDir), or a regenerable item: one item in the
+ * Trash, an item inside ~/Library/Caches, or a dependency or build folder under ~/Workspace (regenerable).
  */
 export function confirmableOutside(written) {
-  return appBundle(written) || ignoredBuildDir(written) || hfSessionDir(written);
+  return appBundle(written) || ignoredBuildDir(written) || hfSessionDir(written) || regenerable(written);
 }
 /**
  * The absolute path a delete target names when it is written as an absolute path that is already normal: no ".",
@@ -164,6 +165,56 @@ export function hfSessionDir(written) {
   const name = path.basename(abs);
   if (!/^[\p{L}\p{N}_-][\p{L}\p{N}._-]*$/u.test(name) || HF_SHARED.has(name.toLowerCase())) return false;
   return plainDir(root) && plainDir(abs);
+}
+// Places outside any project that hold only what a tool regenerates or the user already threw away (retro-1214 row A:
+// confirmed cleanup kept being refused). Tests point `home` at their own HOME; nothing else changes it.
+export const REGEN = { home: () => os.homedir() };
+// Folder names under ~/Workspace a confirmed delete may name, each with the manifest that must sit beside it.
+const REGEN_BUILD = new Map([
+  ["node_modules", ["package.json"]], [".next", ["package.json"]], ["dist", ["package.json", "pyproject.toml", "Cargo.toml"]],
+  ["target", ["Cargo.toml"]],
+]);
+// A plain name: letters, digits, ".", "_" and "-", no leading dot except where a caller allows one; nothing a shell
+// or delete tool reads as a pattern, no space (a quoted space is not read back as one word everywhere).
+const PLAIN_NAME = /^[\p{L}\p{N}_-][\p{L}\p{N}._-]*$/u;
+/** True when abs is a real directory or file, not a link, whose physical path is exactly abs (no link above it either). */
+function plainEntry(abs) {
+  try { const s = fs.lstatSync(abs); return (s.isDirectory() || s.isFile()) && fs.realpathSync.native(abs) === abs; } catch { return false; }
+}
+/**
+ * True when `written` is, as written (literalAbs), a regenerable item outside any project (retro-1214 row A):
+ * - one item directly in ~/.Trash with a plain name (a file or folder, not a link);
+ * - one item inside ~/Library/Caches at any depth, every name below Caches plain and the first one not com.apple.*;
+ * - a node_modules, .next, dist or target folder strictly inside ~/Workspace whose parent holds its manifest
+ *   (package.json; Cargo.toml for target; package.json, pyproject.toml or Cargo.toml for dist), named below
+ *   ~/Workspace only with ASCII letters, digits, ".", "_" and "-" and no .git component, with no .git directly in it
+ *   and, inside a git work tree, no tracked file in it.
+ * Each must be a plain entry (plainEntry: no link anywhere in the path, physical path exactly as written). Home, the
+ * three roots themselves, links, ~/ paths and anything the guard cannot read are false.
+ */
+export function regenerable(written) {
+  const abs = literalAbs(written);
+  if (!abs) return false;
+  const home = REGEN.home();
+  const rel = (root) => (within(root, abs) && root !== abs ? path.relative(root, abs).split(path.sep) : null);
+  const trash = rel(path.join(home, ".Trash"));
+  if (trash) return trash.length === 1 && PLAIN_NAME.test(trash[0]) && plainEntry(abs);
+  const caches = rel(path.join(home, "Library", "Caches"));
+  if (caches) {
+    return caches.every((p) => PLAIN_NAME.test(p)) && !/^com\.apple\./i.test(caches[0]) && plainEntry(abs);
+  }
+  const ws = rel(path.join(home, "Workspace"));
+  if (!ws || ws.length < 2) return false;
+  const manifests = REGEN_BUILD.get(ws.at(-1));
+  if (!manifests || ws.some((p) => !/^[A-Za-z0-9._-]+$/.test(p) || p.toLowerCase() === ".git") || !plainDir(abs)) return false;
+  try { if (fs.readdirSync(abs).some((n) => n.toLowerCase() === ".git")) return false; } catch { return false; }
+  if (!manifests.some((m) => { try { return fs.lstatSync(path.join(path.dirname(abs), m)).isFile(); } catch { return false; } })) return false;
+  const top = gitRoot(path.dirname(abs));
+  if (!top) return true;
+  try {
+    return execFileSync("git", ["-C", top, "ls-files", "-z", "--", `:(icase,literal)${path.relative(top, abs)}`],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }) === "";
+  } catch { return false; }
 }
 // One place outside the project a confirmed delete may name: an app bundle directly under /Applications, on macOS
 // only. Tests point `root` at a fixture folder and turn `on` on; nothing else changes it.

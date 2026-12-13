@@ -4,7 +4,7 @@
 //    bash, a delete target is read as the literal words the shell reads (quoted or escaped spaces), for the forbidden
 //    check and the marker match; and a confirmed `rm -rf` may name one of the folders outside the project that
 //    commands.mjs confirmableOutside names (an app bundle under /Applications on macOS, a git-ignored folder of
-//    another work tree, a session's own folder in the Hugging Face cache).
+//    another work tree, a non-shared folder in the Hugging Face cache, a Trash or cache item, a Workspace build folder).
 // 2. `detect` adds what the text check misses: quoting, wrappers, interpreters, xargs/find -exec, cd, ~user.
 import fs from "node:fs";
 import os from "node:os";

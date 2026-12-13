@@ -1378,6 +1378,54 @@ test("a confirmed rm -rf may name a session's own folder directly under ~/.cache
   assert.match(run(confirmed(path.join(linkedCache, "copy"))).block || "", /forbidden target|cannot be determined/);
 });
 
+test("a confirmed rm -rf may name a Trash item, a cache item or a Workspace dependency/build folder, nothing else there (retro-1214 row A)", () => {
+  const r = repo();
+  const trash = path.join(HOME, ".Trash"), caches = path.join(HOME, "Library", "Caches"), ws = path.join(HOME, "Workspace");
+  const outsideDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "outside-")));
+  const mk = (p, file) => { fs.mkdirSync(file ? path.dirname(p) : p, { recursive: true }); if (file) fs.writeFileSync(p, "x"); return p; };
+  // Trash: one item, a folder or a file.
+  const tDir = mk(path.join(trash, "old-build_2", "inner")), tFile = mk(path.join(trash, "notes.txt"), true);
+  fs.symlinkSync(outsideDir, path.join(trash, "linked"));
+  mk(path.join(trash, "My Copy"));
+  // Caches: any depth, not com.apple.*.
+  const cElectron = mk(path.join(caches, "electron")), cBrew = mk(path.join(caches, "Homebrew", "downloads", "b25016eb-pkg.tar.gz"), true);
+  mk(path.join(caches, "com.apple.Safari"));
+  fs.symlinkSync(outsideDir, path.join(caches, "linked"));
+  // Workspace: a dependency or build folder beside its manifest.
+  const app = path.join(ws, "experiments", "gui"), crate = path.join(ws, "tools", "crate"), py = path.join(ws, "py");
+  mk(path.join(app, "package.json"), true); mk(path.join(crate, "Cargo.toml"), true); mk(path.join(py, "pyproject.toml"), true);
+  const nm = mk(path.join(app, "node_modules", "left-pad")) && path.join(app, "node_modules");
+  const next = mk(path.join(app, ".next")), cargoTarget = mk(path.join(crate, "target", "release")) && path.join(crate, "target"), pyDist = mk(path.join(py, "dist"));
+  const bare = path.join(ws, "bare"); mk(path.join(bare, "node_modules")); mk(path.join(bare, "target"));
+  const nested = path.join(ws, "nested"); mk(path.join(nested, "package.json"), true); mk(path.join(nested, "node_modules", ".git"));
+  mk(path.join(ws, "node_modules")); mk(path.join(ws, "proj", "src"));
+  const tracked = path.join(ws, "tracked"); mk(path.join(tracked, "package.json"), true); mk(path.join(tracked, "dist", "kept.js"), true);
+  execFileSync("git", ["init", "-q", tracked]); execFileSync("git", ["-C", tracked, "add", "-f", "dist/kept.js"]);
+  const ignored = path.join(ws, "ignored"); mk(path.join(ignored, "package.json"), true); mk(path.join(ignored, "node_modules", "x"));
+  execFileSync("git", ["init", "-q", ignored]);
+  const linkedWs = path.join(ws, "linked"); fs.symlinkSync(app, linkedWs);
+  mk(path.join(HOME, ".ssh")); mk(path.join(HOME, "Library", "Keychains"));
+  const run = (c) => bash(c, r);
+  const confirmed = (target) => `rm -rf ${target} # open-adhd:confirmed ${target}`;
+
+  for (const target of [path.dirname(tDir), tFile, cElectron, cBrew, path.join(caches, "Homebrew"), nm, next, cargoTarget, pyDist,
+    path.join(ignored, "node_modules")]) assert.deepEqual(run(confirmed(target)), {}, target);
+  assert.deepEqual(run(`rm -rf ${nm} ${next} # open-adhd:confirmed ${nm} ${next}`), {});
+  // Unconfirmed, or confirmed for another target: still the irreversible block.
+  for (const command of [`rm -rf ${nm}`, `rm -rf ${nm} # open-adhd:confirmed ${next}`]) assert.match(run(command).block || "", /irreversible command/, command);
+  const refused = [
+    trash, `${trash}/`, tDir, path.join(trash, "linked"), `"${trash}/My Copy"`, path.join(trash, "missing"), `${trash}/*`,
+    caches, path.join(HOME, "Library"), path.join(caches, "com.apple.Safari"), path.join(caches, "linked"), `${cElectron}/`,
+    ws, path.join(ws, "node_modules"), path.join(ws, "proj"), path.join(ws, "proj", "src"), path.join(bare, "node_modules"), path.join(bare, "target"),
+    path.join(nested, "node_modules"), path.join(tracked, "dist"), path.join(linkedWs, "node_modules"), `${app}/./node_modules`, `${app}/node_modules/`,
+    path.join(HOME, ".ssh"), path.join(HOME, "Library", "Keychains"), HOME, "~/.Trash/notes.txt", "$HOME/.Trash/notes.txt", "~/Workspace/experiments/gui/node_modules",
+    path.join(outsideDir),
+  ].map(confirmed);
+  refused.push(`N=${nm}; rm -rf "$N" # open-adhd:confirmed ${nm}`, `cd ${app} && rm -rf node_modules # open-adhd:confirmed node_modules`,
+    `find ${nm} -delete # open-adhd:confirmed ${nm}`, `rm -rf ${nm} ${HOME}/.ssh # open-adhd:confirmed ${nm} ${HOME}/.ssh`);
+  for (const command of refused) assert.match(run(command).block || "", /forbidden target|cannot be determined/, command);
+});
+
 test("a search pattern with an escaped backtick reads as text; a backtick that bash would run still blocks (papercut #620)", () => {
   const r = repo();
   for (const command of ['rg -n "foo\\`" core', 'rg -n "\\`foo\\`" core', "rg -n 'foo\\`' core", 'rg -n "a\\`|b" core | head', "rg -n $'foo\\`' core",
