@@ -13,6 +13,8 @@ import * as k from "./openadhd.mjs";
 
 process.env.OPENADHD_LANG = "en";
 delete process.env.REX_BLOCK;
+// These mark an unattended session (no resume picker); the suite may itself run in a worker tab that has them.
+for (const name of ["OPENADHD_RESUME", "SS_DONE_ATTEMPT", "PI_INTERCOM_STABLE_ID"]) delete process.env[name];
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CLI = path.join(REPO_ROOT, "core", "openadhd.mjs");
 const ADAPTER = path.join(REPO_ROOT, "adapters", "pi", "openadhd.ts");
@@ -324,6 +326,37 @@ for (const folder of ["home", "plain"]) {
     assert.ok(!eventRows(d).some((e) => e.rule === "thread-shown" && e.where === "session-start"));
   });
 }
+
+for (const [name, value] of [["OPENADHD_RESUME", "widget"], ["SS_DONE_ATTEMPT", "hn-1213-a"], ["PI_INTERCOM_STABLE_ID", "worker-hn-1213-a"]]) {
+  test(`pi: an unattended session (${name}) shows the previous thread without a picker and leaves it open`, TS, async (t) => {
+    const d = plainRepo();
+    const pi = await piProcess(t, d, { widgets: true });
+    const prior = k.setNow({ cwd: d, session: "old" }, "Keep the prior task open");
+    const ctx = pi.ctxOf("worker");
+    ctx.ui.select = t.mock.fn();
+    process.env[name] = value;
+    t.after(() => { delete process.env[name]; });
+    pi.h.session_start({ reason: "startup" }, ctx);
+    assert.match(pi.screen.widget, /Keep the prior task open/);
+    assert.equal(ctx.ui.select.mock.callCount(), 0);
+    assert.equal(k.lastThread({ cwd: d }).last.id, prior.id);
+  });
+}
+
+test("pi: a session with no unattended marker still gets the resume picker", TS, async (t) => {
+  const d = plainRepo();
+  const pi = await piProcess(t, d, { widgets: true });
+  k.setNow({ cwd: d, session: "old" }, "Keep the prior task open");
+  const ctx = pi.ctxOf("person");
+  let asked = 0;
+  ctx.ui.select = async () => { asked++; return undefined; };
+  process.env.SS_DONE_ATTEMPT = "  ";
+  t.after(() => { delete process.env.SS_DONE_ATTEMPT; });
+  pi.h.session_start({ reason: "startup" }, ctx);
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  assert.equal(asked, 1, "a blank value is not a marker");
+});
 
 test("pi: the Korean resume picker fits a 200-character title on one terminal row", TS, async (t) => {
   const d = plainRepo();
