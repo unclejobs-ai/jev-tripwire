@@ -1,55 +1,60 @@
-# open-adhd 철학 — Aim · Decide · Hold · Deliver
+# OpenAdhd Philosophy — Aim · Decide · Hold · Deliver
 
-> 트레이서 불릿은 끝까지 날아가서 어디에 맞았는지 보여 준다. 그걸 보고 조준을 고친다.
-> `open-adhd`는 산만하고 빠른 머리를 가진 빌더가 **조준하고, 판정하고, 하나만 붙들고, 끝까지 내보내게** 돕는 오픈소스 4계층 적응형 · 코드모드 하네스다.
+[한국어](PHILOSOPHY.ko.md)
 
-## 이름
-- **open-adhd = open(오픈소스) + Aim · Decide · Hold · Deliver.** 조준(누구·고통·약속) → 판정(만들기 전에 재고, 끌림은 30초에) → 하나만 붙들기(NOW) → 내보내기(데모와 마지막 1마일).
-- 치료 · 진단 도구가 아니라 혼자 제품을 끝까지 내보내게 돕는 엔지니어링 작업 도구다.
-- 핵심 시간 감각은 ADHD 커뮤니티의 말에서 왔다: **"시간은 두 가지뿐이다 — 지금(NOW)과 지금 아님(NOT NOW)."** 버릴 것은 NEVER.
+> A tracer bullet flies all the way to the target and shows where it landed. You adjust your aim from what you see.
+> `open-adhd` is an open-source, four-layer adaptive harness that helps fast, easily pulled solo builders **aim, decide, hold one thing, and deliver it to the end**.
 
-## 워크플로 & 4계층 구조 (`v0.6.0`)
+## The Name
+
+- **open-adhd = open (open-source) + Aim · Decide · Hold · Deliver.** Aim (who, what pain, what promise) → Decide (check before building; triage pulls in 30 seconds) → Hold one thing (`NOW`) → Deliver (demo and the last mile).
+- It is an engineering workflow tool for shipping solo products, not a medical or diagnostic tool.
+- Its core sense of time comes from a line well known in the ADHD community: **"There are only two times — NOW and NOT NOW."** What you discard is `NEVER`.
+
+## Workflow & Four-Layer Architecture (`v0.6.0`)
+
 ```text
-/open-adhd:focus  (지금 하는 한 가지 · 끌림 정리 · 막힘 · 마무리)
-/open-adhd:ship   (지금 단계의 체크리스트: 조준 · 시험 · 설계 · 내보내기, 부를 때만)
-/open-adhd:learn  (예측 우선 능동 학습 · 내 말로 설명, 부를 때만)
+/open-adhd:focus  (one thing now · triage pulls · unstuck · close out)
+/open-adhd:ship   (checklist for your current stage: aim · prove · build · ship, on demand)
+/open-adhd:learn  (predict-first active learning · explain in your own words, on demand)
 ```
-- **Layer 1 (상시 계약 + 적응형 나침반):** 얇은 `AGENTS.md`와 3줄 나침반(+ 감지된 행동 패턴 1줄)을 시작 시점과 상태 변경 시점에만 주입한다(KV 캐시 보존).
-- **Layer 2 (격리된 역할 에이전트):** `agents/verifier.md`(독립 읽기전용 검증 — 만든 에이전트가 스스로 채점하지 않는다).
-- **Layer 3 (자체 MCP + 3개 표준 스킬):** 무의존성 로컬 MCP(`openadhd_state`, `openadhd_act`)와 `agentskills.io` 표준 3개 스킬, `/run-workflow` 템플릿.
-- **Layer 4 (6개 하네스 결정적 훅):** Antigravity, Claude Code, Codex, OpenCode, Pi / Oh My Pi에서 되돌릴 수 없는 명령, 기기 과부하, 출시 동결, 범위 이탈, 3회 연속 실패 루프를 잡는다.
 
-## 왜 만들었나 — 반복되는 실패 패턴
+- **Layer 1 (Thin contract + adaptive compass):** Injects a lean `AGENTS.md` and a 3-line compass (plus 1 line for any detected behavior pattern) only at session start and when state changes, preserving prompt-cache reuse.
+- **Layer 2 (Isolated role agent):** `agents/verifier.md` runs independent, read-only verification — the agent that built the change does not grade its own work.
+- **Layer 3 (Built-in MCP + 3 standard skills):** Zero-dependency local MCP server (`openadhd_state`, `openadhd_act`), three `agentskills.io`-standard skills, and `/run-workflow` templates.
+- **Layer 4 (Deterministic hooks across 6 harnesses):** Catches irreversible commands, forbidden delete targets, machine overload, scope drift, and 3-in-a-row failure loops across Antigravity, Claude Code, Codex, OpenCode, and Pi / Oh My Pi.
 
-실제 1인·소규모 제품 여러 개를 점검했을 때, 실패의 꼴은 놀랄 만큼 같았다.
+## Why It Exists — Recurring Failure Patterns
 
-| 반복 패턴 | 실제로 나타난 증상 |
+Across several solo and small-team products, the failure shapes were remarkably consistent:
+
+| Recurring pattern | Observed symptom |
 |---|---|
-| 대상 표류 | README, PRD, 랜딩 페이지가 서로 다른 사용자와 가격을 설명함 |
-| 끝없는 범위 확장 | 출시 전에 화면과 기능을 계속 덧붙여 영원히 "거의 다 됨"에 머묾 |
-| 마지막 1마일 정체 | 결제 ID 빈 값, 임시 서명, 사설망 업데이트 주소 때문에 남이 설치·결제 불가 |
-| 고객 없는 다듬기 | 커밋은 수천 개인데 실제 사용 지표나 외부 데모 기록이 없음 |
-| 자동 검사 부재 | CI가 없거나 꺼져 있어 회귀와 비밀 키 유출을 사전에 못 잡음 |
-| 정리 안 된 작업 더미 | 미커밋 변경 수십~수백 개, 방치된 브랜치, 어긋난 앱 버전 표기 |
-| 에이전트 폭주 | 무거운 빌드·분석을 한 기기에 동시 실행하거나 공식 문서 확인 없이 추측 |
+| Audience drift | README, PRD, and landing page describe different users and pricing |
+| Endless scope creep | New screens and features keep piling on before launch, stuck at "almost done" forever |
+| Last-mile stalls | Empty payment IDs, ad-hoc signing, or private-network URLs prevent anyone else from installing or paying |
+| Polishing without users | Thousands of commits, zero real usage signals or external demo records |
+| Missing automated checks | No CI (or disabled CI), letting regressions and secret leaks slip through |
+| Unfinished piles of work | Dozens of uncommitted changes, abandoned branches, mismatched app versions |
+| Runaway agents | Heavy builds running in parallel on one machine, or agents guessing instead of checking official docs |
 
-실력 문제가 아니라 **방향과 행동 패턴을 잡아 주는 장치가 없었을 뿐이다.**
+The problem was not skill — it was **the lack of rails that catch drift and recurring behavior patterns early**.
 
-## 열 가지 핵심 원칙
+## Ten Core Principles
 
-1. **북극성은 한 문장이다:** 한 사람, 한 고통, 한 약속. `.openadhd/state.json`에 적고 상태가 바뀔 때만 나침반으로 주입한다.
-2. **지금 단계의 일만 한다:** 다섯 단계(`frame → prove → ship → learn → grow`)와 근거 기반 관문을 둔다.
-3. **범위는 예산이다:** 진행 중인 내기(bet) 기본 1개, 대기 2개, 기한 2주. 기한이 지나면 연장 대신 좁히거나 접는다.
-4. **새는 건 정상이다 — 30초 판정과 행동 패턴 적응:** 끌림은 5단계(의심 · 지우기 · 단순화 · 속도 · 자동화)로 `NOW / NOT NOW / NEVER` 판정한다. `core/patterns.mjs`가 로컬 로그에서 `pull_storm`, `unclosed_now`, `failure_loop`를 감지해 코칭 모드를 스스로 바꾼다.
-5. **만들기 전에 날카롭게, 만든 뒤엔 남이 검증:** `/open-adhd:focus`의 참고 문서로 실험(Experiment)과 취향(Taste)을 먼저 가르고, 완료 전에는 `agents/verifier.md`가 독립된 읽기전용 문맥에서 검증한다.
-6. **주장에는 근거, 모르는 건 모른다고:** 모든 관문 체크와 검증은 실제 파일·명령 출력·링크 근거를 요구한다.
-7. **결정은 닫는 줄에 이유를 남긴다:** `open-adhd done|not|drop`의 한 줄에 산출물이나 이유를 적는다. 예전 `decide` 영수증 파일은 그대로 두고 더 쓰지 않는다.
-8. **미리보기 → 승인 → 적용 → 확인:** 되돌릴 수 없는 명령은 대상별 확인(`# open-adhd:confirmed <target>`) 없이는 막고, 루트·홈·프로젝트 밖 삭제는 에이전트가 확인할 수 없다.
-9. **기계를 존중한다:** 무거운 빌드·전체 테스트는 기기당 동시에 하나(`open-adhd heavy run -- <cmd>`).
-10. **실수 하나에 장치 하나 — 하네스 엔지니어링:** `open-adhd lesson`으로 반복 실수를 `AGENTS.md`와 결정적 검사로 승격한다. 접는 것(`open-adhd drop "<이유>"`)도 진전이다.
+1. **The north star is one sentence:** One person, one pain, one promise. Stored in `.openadhd/state.json` and injected into the compass only when it changes.
+2. **Work the current stage only:** Five stages (`frame → prove → ship → learn → grow`) with evidence-based gates.
+3. **Scope is a budget:** Default 1 active bet, 2 queued, 2-week timebox. When a deadline passes, narrow or drop instead of extending.
+4. **Pulls are normal — 30-second triage and adaptive coaching:** Triage new pulls into `NOW / NOT NOW / NEVER` through five filters (question · delete · simplify · accelerate · automate). `core/patterns.mjs` detects `pull_storm`, `unclosed_now`, and `failure_loop` from local logs and adapts coaching automatically.
+5. **Sharpen before building, verify independently after:** Separate experiments from taste before writing code, and verify through `agents/verifier.md` in an isolated read-only context before calling work done.
+6. **Evidence for every claim; say when you do not know:** Every gate check and verification requires real file paths, command output, or links.
+7. **Leave the reason on the closing line:** Record the artifact or reason in `open-adhd done|not|drop`. Legacy `decide` receipt files are left untouched and no longer written.
+8. **Preview → approve → apply → verify:** Irreversible commands are blocked without per-target confirmation (`# open-adhd:confirmed <target>`), and deletions targeting root, home, or paths outside the project cannot be confirmed by an agent.
+9. **Respect the machine:** Only one heavy build or full test suite per machine at a time (`open-adhd heavy run -- <cmd>`).
+10. **One mistake, one rail — harness engineering:** Promote recurring mistakes into `AGENTS.md` and deterministic checks via `open-adhd lesson`. Explicitly dropping an idea (`open-adhd drop "<reason>"`) is progress too.
 
-## openadhd가 하지 않는 것
+## What OpenAdhd Does Not Do
 
-- **사람의 결정을 대신하지 않는다.** 대부분은 근거를 띄워 주는 경고·코칭이다. 강제 차단은 되돌릴 수 없는 명령, 기기 과부하, 출시 단계 기능 동결 3가지뿐이다.
-- **스킬을 7개 넘게 늘리지 않는다.** 새 역량은 스킬을 늘리는 대신 Layer 2 역할 에이전트(`agents/`), Layer 3 MCP(`open-adhd-mcp`), `references/`로 쌓는다.
-- **네트워크로 아무것도 보내지 않으며, 고장 나서 일을 막지 않는다.** 100% 로컬 파일 기반이며 내부 오류 시 조용히 통과(fail-open)한다. 끄는 것은 오직 사람만(`OPENADHD_OFF=1` 또는 `.openadhd/off`).
+- **It never decides for the human.** Almost everything is a one-line warning or coaching note backed by evidence. Hard blocks are limited to four rule codes (`irreversible`, `forbidden-delete`, `heavy-block`, and `killswitch` — see [GUARDS.md](GUARDS.md)).
+- **It never bloats past 7 skills.** New capabilities live in Layer 2 role agents (`agents/`), Layer 3 MCP (`open-adhd-mcp`), and `references/` instead of multiplying skills.
+- **It sends nothing over the network, and non-shell checks fail open.** State is 100% local files. If OpenAdhd itself fails on a non-shell check, your tools keep working; only the shell guard fails closed on unreadable commands or check errors. Only a human can turn it off (`OPENADHD_OFF=1` or `.openadhd/off`).

@@ -213,7 +213,7 @@ test("check: empty payment, secrets, personal paths, private IPs; tests in code 
   const d = repo();
   fs.mkdirSync(path.join(d, "src"));
   fs.mkdirSync(path.join(d, "__tests__"));
-  fs.writeFileSync(path.join(d, "src", "PolarConfig.swift"), 'let productId = ""\nlet host = "100.85.105.51"\nlet p = "/Users/alice/x"\n');
+  fs.writeFileSync(path.join(d, "src", "PolarConfig.swift"), 'let productId = ""\nlet host = "100.64.0.1"\nlet p = "/Users/alice/x"\n');
   fs.writeFileSync(path.join(d, "src", "keys.ts"), 'const k = "ghp_' + "a".repeat(36) + '"\n');
   fs.writeFileSync(path.join(d, "__tests__", "x.test.ts"), 'const productId = ""\n');
   execFileSync("git", ["-C", d, "add", "."]);
