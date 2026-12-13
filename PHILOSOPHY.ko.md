@@ -19,7 +19,7 @@
 - **Layer 1 (상시 계약 + 적응형 나침반):** 얇은 `AGENTS.md`와 3줄 나침반(+ 감지된 행동 패턴 1줄)을 시작 시점과 상태 변경 시점에만 주입한다(KV 캐시 보존).
 - **Layer 2 (격리된 역할 에이전트):** `agents/verifier.md`(독립 읽기전용 검증 — 만든 에이전트가 스스로 채점하지 않는다).
 - **Layer 3 (자체 MCP + 3개 표준 스킬):** 무의존성 로컬 MCP(`openadhd_state`, `openadhd_act`)와 `agentskills.io` 표준 3개 스킬, `/run-workflow` 템플릿.
-- **Layer 4 (6개 하네스 결정적 훅):** Antigravity, Claude Code, Codex, OpenCode, Pi / Oh My Pi에서 되돌릴 수 없는 명령, 기기 과부하, 출시 동결, 범위 이탈, 3회 연속 실패 루프를 잡는다.
+- **Layer 4 (6개 하네스 결정적 훅):** Antigravity, Claude Code, Codex, OpenCode, Pi / Oh My Pi에서 되돌릴 수 없는 명령, 금지된 삭제 대상, 기기 과부하, 범위 이탈, 3회 연속 실패 루프를 잡는다.
 
 ## 왜 만들었나 — 반복되는 실패 패턴
 
@@ -46,12 +46,12 @@
 5. **만들기 전에 날카롭게, 만든 뒤엔 남이 검증:** `/open-adhd:focus`의 참고 문서로 실험(Experiment)과 취향(Taste)을 먼저 가르고, 완료 전에는 `agents/verifier.md`가 독립된 읽기전용 문맥에서 검증한다.
 6. **주장에는 근거, 모르는 건 모른다고:** 모든 관문 체크와 검증은 실제 파일·명령 출력·링크 근거를 요구한다.
 7. **결정은 닫는 줄에 이유를 남긴다:** `open-adhd done|not|drop`의 한 줄에 산출물이나 이유를 적는다. 예전 `decide` 영수증 파일은 그대로 두고 더 쓰지 않는다.
-8. **미리보기 → 승인 → 적용 → 확인:** 되돌릴 수 없는 명령은 대상별 확인(`# open-adhd:confirmed <target>`) 없이는 막고, 루트·홈·프로젝트 밖 삭제는 에이전트가 확인할 수 없다.
+8. **미리보기 → 승인 → 적용 → 확인:** 되돌릴 수 없는 명령은 대상별 확인(`# open-adhd:confirmed <target>`) 없이는 막고, 루트·홈·프로젝트 밖 삭제는 에이전트가 확인할 수 없다(좁은 `rm -rf` 예외 세 가지는 [GUARDS.md](GUARDS.md) 참고).
 9. **기계를 존중한다:** 무거운 빌드·전체 테스트는 기기당 동시에 하나(`open-adhd heavy run -- <cmd>`).
 10. **실수 하나에 장치 하나 — 하네스 엔지니어링:** `open-adhd lesson`으로 반복 실수를 `AGENTS.md`와 결정적 검사로 승격한다. 접는 것(`open-adhd drop "<이유>"`)도 진전이다.
 
 ## openadhd가 하지 않는 것
 
-- **사람의 결정을 대신하지 않는다.** 대부분은 근거를 띄워 주는 경고·코칭이다. 강제 차단은 되돌릴 수 없는 명령, 기기 과부하, 출시 단계 기능 동결 3가지뿐이다.
+- **사람의 결정을 대신하지 않는다.** 대부분은 근거를 띄워 주는 경고·코칭이다. 강제 차단은 규칙 코드 네 가지뿐이다(`irreversible`, `forbidden-delete`, `heavy-block`, `killswitch` — [GUARDS.md](GUARDS.md) 참고).
 - **스킬을 7개 넘게 늘리지 않는다.** 새 역량은 스킬을 늘리는 대신 Layer 2 역할 에이전트(`agents/`), Layer 3 MCP(`open-adhd-mcp`), `references/`로 쌓는다.
-- **네트워크로 아무것도 보내지 않으며, 고장 나서 일을 막지 않는다.** 100% 로컬 파일 기반이며 내부 오류 시 조용히 통과(fail-open)한다. 끄는 것은 오직 사람만(`OPENADHD_OFF=1` 또는 `.openadhd/off`).
+- **네트워크로 아무것도 보내지 않으며, 고장 나서 일을 막지 않는다.** 100% 로컬 파일 기반이며, 셸이 아닌 검사는 내부 오류 시 조용히 통과(fail-open)한다. 셸 가드만은 읽을 수 없는 명령이나 검사 오류가 나면 막는다(fail-closed). 끄는 것은 오직 사람만(`OPENADHD_OFF=1` 또는 `.openadhd/off`).

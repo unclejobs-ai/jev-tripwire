@@ -76,7 +76,7 @@ In Claude Code, add the plugin as well:
 /plugin install open-adhd@open-adhd
 ```
 
-Threads (`now`), pulls, parking (`park`), and shell guards need no setup per repo. *(Note: `open-adhd status` prints a project frame and exits 2 until you run `open-adhd init`.)* To give a project a frame (north star, bets):
+Threads (`now`), pulls, parking (`park`), and shell guards need no setup per repo. *(Note: until you run `open-adhd init`, `open-adhd status` prints a "no open-adhd state" error and exits 2.)* To give a project a frame (north star, bets):
 
 ```sh
 open-adhd init

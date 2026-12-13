@@ -49,7 +49,7 @@ The problem was not skill — it was **the lack of rails that catch drift and re
 5. **Sharpen before building, verify independently after:** Separate experiments from taste before writing code, and verify through `agents/verifier.md` in an isolated read-only context before calling work done.
 6. **Evidence for every claim; say when you do not know:** Every gate check and verification requires real file paths, command output, or links.
 7. **Leave the reason on the closing line:** Record the artifact or reason in `open-adhd done|not|drop`. Legacy `decide` receipt files are left untouched and no longer written.
-8. **Preview → approve → apply → verify:** Irreversible commands are blocked without per-target confirmation (`# open-adhd:confirmed <target>`), and deletions targeting root, home, or paths outside the project cannot be confirmed by an agent.
+8. **Preview → approve → apply → verify:** Irreversible commands are blocked without per-target confirmation (`# open-adhd:confirmed <target>`), and deletions targeting root, home, or paths outside the project cannot be confirmed by an agent, apart from three narrow confirmed `rm -rf` exceptions listed in [GUARDS.md](GUARDS.md).
 9. **Respect the machine:** Only one heavy build or full test suite per machine at a time (`open-adhd heavy run -- <cmd>`).
 10. **One mistake, one rail — harness engineering:** Promote recurring mistakes into `AGENTS.md` and deterministic checks via `open-adhd lesson`. Explicitly dropping an idea (`open-adhd drop "<reason>"`) is progress too.
 
