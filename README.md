@@ -12,6 +12,15 @@
   <img alt="Offline, no telemetry" src="https://img.shields.io/badge/telemetry-none-58a6ff?style=flat-square">
   <img alt="Node >= 20" src="https://img.shields.io/badge/node-%3E%3D20-8b949e?style=flat-square">
   <img alt="License MIT" src="https://img.shields.io/badge/license-MIT-8b949e?style=flat-square">
+  <a href="https://unclejobs-ai.github.io/openadhd/"><img alt="Docs" src="https://img.shields.io/badge/docs-online-a371f7?style=flat-square"></a>
+</p>
+
+<p align="center">
+  <a href="https://unclejobs-ai.github.io/openadhd/"><strong>Documentation</strong></a> ·
+  <a href="#30-second-tour">30-second tour</a> ·
+  <a href="#install">Install</a> ·
+  <a href="GUARDS.md">Guards &amp; limits</a> ·
+  <a href="#supported-agents">Supported agents</a>
 </p>
 
 Coding agents made code cheap. They also made it cheap to start ten side quests and finish none. OpenAdhd sits around your agent and holds one line: what you are doing **now**, and what is **not now**. It is not a medical or diagnostic tool, and it never decides for you.
@@ -56,7 +65,9 @@ Real output from a throwaway repo (Claude Code hooks and a Pi session; rebuild w
 git clone https://github.com/unclejobs-ai/openadhd ~/.local/share/openadhd && node ~/.local/share/openadhd/install.mjs --apply
 ```
 
-That links the `open-adhd` CLI and MCP server into `~/.local/bin` and wires the agents it finds. Run the installer without `--apply` first to see every file and link it would touch; `--only cli,agy` picks parts; `--doctor` checks the result. Keep the clone: the install links to it.
+That links the `open-adhd` CLI and MCP server into `~/.local/bin` and wires the agents it finds. Run the installer without `--apply` first to preview every file and link it would touch; `--only cli,agy` picks parts; `--doctor` verifies Node, bins, and the MCP stdio handshake. Keep the clone: the install links to it.
+
+*(Running Pi inside [Rex](https://www.superlogical.com/rex)? See [adapters/rex](adapters/rex/README.md) to enable the native `rex.ui.pick` resume palette.)*
 
 In Claude Code, add the plugin as well:
 
@@ -65,7 +76,7 @@ In Claude Code, add the plugin as well:
 /plugin install open-adhd@open-adhd
 ```
 
-Threads, pulls, parking and guards need no setup per repo. To give a project a frame (north star, bets):
+Threads (`now`), pulls, parking (`park`), and shell guards need no setup per repo. *(Note: `open-adhd status` prints a project frame and exits 2 until you run `open-adhd init`.)* To give a project a frame (north star, bets):
 
 ```sh
 open-adhd init
@@ -109,7 +120,7 @@ To turn everything off: `OPENADHD_OFF=1` or `touch .openadhd/off` (a person only
 | OpenCode | `~/.agents/skills/` | prompt file | `open-adhd-mcp` | `adapters/opencode/openadhd.js` |
 | Pi / Oh My Pi | `~/.agents/skills/` | prompt file | `open-adhd-mcp` | `adapters/pi/openadhd.ts` (resume picker; Rex palette via `adapters/rex`) |
 
-Claude Code is the most exercised path; treat the others as less tested. English and Korean, picked from `OPENADHD_LANG` or `LANG`. How it is built: [DESIGN.md](DESIGN.md) · why: [PHILOSOPHY.md](PHILOSOPHY.md).
+Claude Code is the most exercised path; treat the others as less tested. English and Korean, picked from `OPENADHD_LANG` or `LANG`. Full guides: [Docs site](https://unclejobs-ai.github.io/openadhd/) · architecture: [DESIGN.md](DESIGN.md) · guards: [GUARDS.md](GUARDS.md) · philosophy: [PHILOSOPHY.md](PHILOSOPHY.md) ([한국어](PHILOSOPHY.ko.md)).
 
 ## License
 
