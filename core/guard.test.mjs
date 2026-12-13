@@ -1180,6 +1180,14 @@ test("a confirmed path with spaces matches when quoted or escaped; unconfirmed i
   ]) assert.match(run(command).block || "", /irreversible command/, command);
   // A marker holding a variable is never read as one literal path.
   assert.match(run(`rm -rf "${sp}" # open-adhd:confirmed ${sp.replace("dsh", "$X")}`).block || "", /irreversible command/);
+  // Review round 1 (Neon): the whole marker is never folded ("a /.." is not "."), and a redirect is not a target.
+  assert.ok(bash("find . -delete # open-adhd:confirmed a /..").block);
+  assert.ok(bash("rm -rf secret # open-adhd:confirmed foo /../secret").block);
+  assert.ok(bash("rm -rf secret # open-adhd:confirmed foo\t/../secret").block);
+  assert.match(bash("rm -rf build > ~/.zshrc # open-adhd:confirmed build").block || "", /forbidden target/);
+  assert.ok(bash("rm -rf build 2>~/.zshrc # open-adhd:confirmed build").block);
+  // PowerShell has no bash reading: a backslash is not an escape there, so the text reading stands.
+  assert.equal(legacyCheck('rm -rf build\\ /etc/passwd # open-adhd:confirmed "build /etc/passwd"', d, d, null)?.rule, "forbidden-delete");
 });
 
 test("a confirmed delete may name one non-Apple app bundle directly under /Applications, nothing else outside (papercut #662)", async (t) => {
@@ -1196,6 +1204,13 @@ test("a confirmed delete may name one non-Apple app bundle directly under /Appli
   bundle(path.join(apps, "Safari.app"), "com.example.not-really");
   bundle(path.join(apps, "Mail Clone.app"), "com.apple.mail");
   bundle(path.join(apps, "NoPlist.app"), "");
+  // A commented-out id before an Apple one, a number for an id, and a plist that is a link to another bundle's.
+  bundle(path.join(apps, "Tricky.app"), "");
+  fs.writeFileSync(path.join(apps, "Tricky.app", "Contents", "Info.plist"), plist("com.apple.mail").replace("<dict>", "<dict>\n<!-- <key>CFBundleIdentifier</key><string>com.example.x</string> -->"));
+  bundle(path.join(apps, "Number.app"), "");
+  fs.writeFileSync(path.join(apps, "Number.app", "Contents", "Info.plist"), plist("x").replace("<string>x</string>", "<integer>0</integer>"));
+  bundle(path.join(apps, "LinkedPlist.app"), "");
+  fs.symlinkSync(path.join(apps, "Foo.app", "Contents", "Info.plist"), path.join(apps, "LinkedPlist.app", "Contents", "Info.plist"));
   fs.mkdirSync(path.join(apps, "Utilities"));
   fs.writeFileSync(path.join(apps, ".DS_Store"), "");
   bundle(path.join(apps, ".Hidden.app"), "com.example.hidden");
@@ -1207,7 +1222,7 @@ test("a confirmed delete may name one non-Apple app bundle directly under /Appli
   const confirmed = (target) => `rm -rf ${target} # open-adhd:confirmed ${target}`;
 
   for (const command of [
-    confirmed(`${apps}/Foo.app`), confirmed(`${apps}/Foo.app/`), confirmed(`"${apps}/Trilium Notes.app"`),
+    confirmed(`${apps}/Foo.app`), confirmed(`"${apps}/Trilium Notes.app"`),
     `rm -rf ${apps}/Trilium\\ Notes.app # open-adhd:confirmed "${apps}/Trilium Notes.app"`,
     `sudo rm -rf ${apps}/Foo.app # open-adhd:confirmed ${apps}/Foo.app`,
   ]) assert.deepEqual(run(command), {}, command);
@@ -1224,6 +1239,11 @@ test("a confirmed delete may name one non-Apple app bundle directly under /Appli
     confirmed(`${apps}//Foo.app`), confirmed(`${apps}/Foo.app/..`), `APP=${apps}/Foo.app; rm -rf "$APP" # open-adhd:confirmed $APP`,
     `cd ${apps} && rm -rf * # open-adhd:confirmed *`, `cd ${apps} && rm -rf Foo.app # open-adhd:confirmed Foo.app`,
     `find ${apps} -name Foo.app -delete # open-adhd:confirmed ${apps}`,
+    // Review round 1 (Neon): a trailing slash follows a link swapped in before rm runs; find may follow links inside.
+    confirmed(`${apps}/Foo.app/`), `mv ${apps}/Foo.app ${apps}/x && ln -s ${outsideDir} ${apps}/Foo.app && rm -rf ${apps}/Foo.app/ # open-adhd:confirmed ${apps}/Foo.app/`,
+    `find -L ${apps}/Foo.app -delete # open-adhd:confirmed ${apps}/Foo.app`, `find ${apps}/Foo.app -delete # open-adhd:confirmed ${apps}/Foo.app`,
+    `find ${apps}/Foo.app -exec rm -rf {} + # open-adhd:confirmed ${apps}/Foo.app`,
+    confirmed(`${apps}/foo.app`), confirmed(`${apps}/safari.app`), confirmed(`${apps}/Tricky.app`), confirmed(`${apps}/Number.app`), confirmed(`${apps}/LinkedPlist.app`),
   ];
   for (const command of refused) assert.match(run(command).block || "", /forbidden target|cannot be determined/, command);
   // The literal macOS folder, whatever this machine holds there.
