@@ -40,6 +40,9 @@ export function looksLikePull(prompt = "") {
 }
 // A brief for an agent: it opens by giving a role or pointing at a brief, or (over 300 characters) lists three or more
 // numbered or bulleted items.
+// A pointer to a brief file that starts an agent session ("Read /Users/…/BRIEF.md", "Read and execute the brief ~/…",
+// "Brief /Users/…", "Fix round for X. Read the brief /…", "You continue X in ~/…"): an assignment, not a typed request.
+const BRIEF_POINTER = /^\s*(?:read(?: and execute| in full)?(?: the (?:brief|contract))?|brief|you continue\b[^\n]*?|fix round\b[^\n]*?read the brief)\s+(?:\/Users\/|\/home\/|~\/|\$HOME\/)\S/i;
 const BRIEF_OPENER = /^\s*(you are|you're|your (task|job|role|goal) is|act as|follow the brief|당신은|너는 [^\n]{0,40}(이다|야)[.\s])/i;
 const LIST_ITEM = /^\s*(\d{1,2}[.)]|[-*•])\s+\S/gm;
 /**
@@ -50,7 +53,7 @@ const LIST_ITEM = /^\s*(\d{1,2}[.)]|[-*•])\s+\S/gm;
  */
 export function isTypedRequest(prompt = "") {
   const p = String(prompt ?? "");
-  if (HARNESS_PROMPT.test(p) || OWN_OUTPUT.test(p) || BRIEF_OPENER.test(p) || isRelayPrompt(p)) return false;
+  if (HARNESS_PROMPT.test(p) || OWN_OUTPUT.test(p) || BRIEF_OPENER.test(p) || BRIEF_POINTER.test(p) || isRelayPrompt(p)) return false;
   const headings = (p.match(/^#{1,6}\s/gm) || []).length;
   if (p.length > 300 && (ownText(p).match(LIST_ITEM) || []).length >= 3) return false;
   return !(p.length > 2000 || headings >= 2 || (headings && p.length > 200));

@@ -108,7 +108,7 @@ Three skills come with it: `/open-adhd:focus` (lost, stuck or pulled; the model 
 - **No network, no telemetry, no runtime dependencies.** Node 20+ built-ins only. State lives in `~/.openadhd` (per-repo frame in `.openadhd/`).
 - **No measured effect yet.** There is no before/after number for focus or shipping. The guards are tested against fixed lists of commands that must block or pass (`npm test`), not measured on new input.
 
-To turn everything off: `OPENADHD_OFF=1` or `touch .openadhd/off` (a person only; an agent touching the switch is blocked). If OpenAdhd itself breaks, your tools keep working; only the shell guard fails closed.
+To turn only threads off (no capture, no resume picker or last-thread line, no close-ask; guards, parking and the CLI keep working): `touch ~/.openadhd/threads-off` or `OPENADHD_THREADS=0`. Agent briefs that open with a file pointer (`Read /Users/…/BRIEF.md`) are never captured. To turn everything off: `OPENADHD_OFF=1` or `touch .openadhd/off` (a person only; an agent touching the switch is blocked). If OpenAdhd itself breaks, your tools keep working; only the shell guard fails closed.
 
 ## Supported agents
 
@@ -136,6 +136,7 @@ OpenAdhd는 새 도구에 자주 끌리고 에이전트 여럿을 함께 돌리�
 - **끌림:** 새 것에 끌리면 지금 할 일을 한 줄로 보여 주고 `open-adhd park "<아이디어>"`로 미뤄 두기를 권합니다. 버린 것(`open-adhd drop "<아이디어>" --why "<이유>"`)에 다시 끌리면 알려 줍니다.
 - **다시 왔을 때:** 그 저장소에서 안 닫힌 마지막 할 일을 보여 줍니다. Pi에서는 「이어서 할까요?」 고르기 창(이어서 · 끝났어요 · 버리기 · Esc 나중에), 다른 에이전트에서는 한 줄. 사람이 없는 실행(헤드리스 · 일꾼 탭)에는 창을 띄우지 않습니다.
 - **가드:** 되돌릴 수 없는 명령은 대상을 보여 주고 확인 표시를 붙여야 실행됩니다. 루트 · 홈 · 프로젝트 밖은 에이전트가 확인할 수 없습니다. 보안 경계가 아니라 사고 방지 턱입니다([GUARDS.md](GUARDS.md)).
+- **할 일만 끄기:** `touch ~/.openadhd/threads-off` 또는 `OPENADHD_THREADS=0` (지우기 막기 · 미뤄두기는 그대로).
 - **끄기:** `OPENADHD_OFF=1` 또는 `touch .openadhd/off` (사람만).
 - **한국어:** `OPENADHD_LANG=ko` 또는 한국어 `LANG`이면 안내가 한국어로 나옵니다.
 
