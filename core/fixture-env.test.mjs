@@ -12,6 +12,7 @@ delete process.env.CLAUDE_CODE_SESSION_ID;
 delete process.env.PI_SESSION_ID;
 delete process.env.CLAUDE_CODE_ENTRYPOINT;
 delete process.env.CLAUDE_CODE_SESSION_ATTENDED;
+for (const key of ["OPENADHD_RESUME", "SS_DONE_ATTEMPT", "PI_INTERCOM_STABLE_ID", "PI_SUBAGENT_CHILD"]) delete process.env[key];
 const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "open-adhd-test-")));
 export const HOME = path.join(root, "home");
 fs.mkdirSync(HOME);

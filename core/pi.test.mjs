@@ -14,7 +14,7 @@ import * as k from "./openadhd.mjs";
 process.env.OPENADHD_LANG = "en";
 delete process.env.REX_BLOCK;
 // These mark an unattended session (no resume picker); the suite may itself run in a worker tab that has them.
-for (const name of ["OPENADHD_RESUME", "SS_DONE_ATTEMPT", "PI_INTERCOM_STABLE_ID"]) delete process.env[name];
+for (const name of ["OPENADHD_RESUME", "SS_DONE_ATTEMPT", "PI_INTERCOM_STABLE_ID", "PI_SUBAGENT_CHILD"]) delete process.env[name];
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CLI = path.join(REPO_ROOT, "core", "openadhd.mjs");
 const ADAPTER = path.join(REPO_ROOT, "adapters", "pi", "openadhd.ts");
@@ -327,7 +327,7 @@ for (const folder of ["home", "plain"]) {
   });
 }
 
-for (const [name, value] of [["OPENADHD_RESUME", "widget"], ["SS_DONE_ATTEMPT", "hn-1213-a"], ["PI_INTERCOM_STABLE_ID", "worker-hn-1213-a"]]) {
+for (const [name, value] of [["OPENADHD_RESUME", "widget"], ["SS_DONE_ATTEMPT", "hn-1213-a"], ["PI_INTERCOM_STABLE_ID", "worker-hn-1213-a"], ["PI_SUBAGENT_CHILD", "1"]]) {
   test(`pi: an unattended session (${name}) shows the previous thread without a picker and leaves it open`, TS, async (t) => {
     const d = plainRepo();
     const pi = await piProcess(t, d, { widgets: true });
@@ -342,6 +342,26 @@ for (const [name, value] of [["OPENADHD_RESUME", "widget"], ["SS_DONE_ATTEMPT", 
     assert.equal(k.lastThread({ cwd: d }).last.id, prior.id);
   });
 }
+
+test("pi: worker tabs and pi-subagents children start no thread; a lead with only the lead marker still does", TS, async (t) => {
+  for (const [name, value] of [["SS_DONE_ATTEMPT", "hn-1213-a"], ["PI_INTERCOM_STABLE_ID", "worker-hn"], ["PI_SUBAGENT_CHILD", "1"]]) {
+    const d = plainRepo();
+    process.env[name] = value;
+    try {
+      const pi = await piProcess(t, d);
+      pi.prompt(`w-${name}`, "Fix the tax line on the invoice");
+      assert.deepEqual(threadRows(d).filter((row) => row.op === "open"), [], `${name}: no thread row`);
+      assert.deepEqual(eventRows(d).filter((e) => e.rule === "thread-set"), [], `${name}: no thread-set`);
+    } finally { delete process.env[name]; }
+  }
+  const d = plainRepo();
+  process.env.OPENADHD_RESUME = "widget";
+  try {
+    const pi = await piProcess(t, d);
+    pi.prompt("lead-1", "Fix the tax line on the invoice");
+    assert.deepEqual(threadRows(d).filter((row) => row.op === "open").map((row) => row.text), ["Fix the tax line on the invoice"]);
+  } finally { delete process.env.OPENADHD_RESUME; }
+});
 
 test("pi: a session with no unattended marker still gets the resume picker", TS, async (t) => {
   const d = plainRepo();
