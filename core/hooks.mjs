@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { t } from "./i18n.mjs";
-import { kpath, isOff, isProject, updateSession, queueNudge, drainNudges, scopeOf, fire, settle } from "./state.mjs";
+import { kpath, isOff, isProject, updateSession, queueNudge, drainNudges, scopeOf, fire, settle, threadsOff } from "./state.mjs";
 import { threadOnPrompt, lastThread, threadShown, endSessionThreads, askClose, closeAskNote, daysAgo, oneLine, glanceLine } from "./thread.mjs";
 import { compass, compassHash } from "./compass.mjs";
 import { looksLikePull, isTypedRequest, ownText } from "./commands.mjs";
@@ -51,16 +51,17 @@ export const sessionOf = (payload = {}) => [payload.session_id, payload.agent_id
 function threadNotes(scope, { prompt, text, subagent = false, source, attended = false, headless = false, logShown = true }) {
   const notes = [];
   let user = "", shown = null, resume;
-  const { thread, captured } = prompt ? threadOnPrompt(scope, text, { subagent, attended: !headless }) : {};
+  const off = threadsOff();
+  const { thread, captured } = prompt && !off ? threadOnPrompt(scope, text, { subagent, attended: !headless }) : {};
   if (captured) {
     notes.push(t("threadSet", { text: oneLine(thread.text) }));
     threadShown(scope, thread, "capture");
   }
   // The first typed prompt after a close-ask may be the person's answer: the model is told once how to record it.
   // Harness text (a notification, a hand-back) does not use it up.
-  const answer = prompt && !subagent && isTypedRequest(text) ? closeAskNote(scope) : "";
+  const answer = prompt && !off && !subagent && isTypedRequest(text) ? closeAskNote(scope) : "";
   if (answer) notes.push(answer);
-  if (!prompt && !subagent && (!source || source === "startup" || source === "clear") && isProject(scope)) {
+  if (!prompt && !off && !subagent && (!source || source === "startup" || source === "clear") && isProject(scope)) {
     const { last, open } = lastThread(scope);
     if (last) {
       const n = daysAgo(last.at);
@@ -118,7 +119,7 @@ export function threadMoment(event, { cwd = process.cwd(), session = "", text = 
     const scope = scopeOf(cwd, session);
     if (isOff(scope.root)) return none;
     if (event === "end") { endSessionThreads(scope); return none; }
-    if (event === "stop") return { ...none, user: subagent ? "" : askClose(scope, { attended }) };
+    if (event === "stop") return { ...none, user: subagent || threadsOff() ? "" : askClose(scope, { attended }) };
     if (event !== "start" && event !== "prompt") return none;
     const prompt = event === "prompt";
     if (prompt) settleOnPrompt(scope);
@@ -188,7 +189,7 @@ export function hookResponse(event, payload = {}) {
     // going. A stop that a stop hook already continued, or with background work or crons still due (the session is
     // paused, not done), does not spend the one ask.
     if (payload.stop_hook_active || payload.agent_id) return null;
-    if (payload.background_tasks?.length || payload.session_crons?.length) return null;
+    if (payload.background_tasks?.length || payload.session_crons?.length || threadsOff()) return null;
     const user = askClose(scope, { attended: attendedClaude() });
     return user ? { systemMessage: user } : null;
   }

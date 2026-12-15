@@ -65,7 +65,8 @@ export function glanceLine(text) {
  */
 export function threadFromPrompt(prompt) {
   if (!isTypedRequest(prompt) || isRelayPrompt(prompt)) return "";
-  const text = oneLine(ownText(prompt).split("\n").find((l) => l.trim()) || "");
+  // A pasted rule line ("──────") is not what the person typed: the first line with a letter or digit is.
+  const text = oneLine(ownText(prompt).split("\n").find((l) => /[\p{L}\p{N}]/u.test(l)) || "");
   if (!text || ACK.test(text) || PROBE.test(text) || text.startsWith("/")) return "";
   return text;
 }

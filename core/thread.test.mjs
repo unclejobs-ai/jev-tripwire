@@ -279,3 +279,22 @@ test("re-entry: no capture and no last-thread line in the home folder or a plain
   assert.match(line, /Rebuild the onboarding flow so that new users…/);
   assert.ok(!line.includes("with progress"), line);
 });
+
+test("threads off (~/.openadhd/threads-off): no capture, no last-thread line, no close-ask; --help is never a thread", () => {
+  const d = plainRepo();
+  say(d, "off-a", "Fix the login redirect loop on Safari");
+  hook("SessionEnd", d, "off-a", { reason: "prompt_input_exit" });
+  assert.equal(opened(d).length, 1);
+  const flagFile = path.join(os.homedir(), ".openadhd", "threads-off");
+  fs.writeFileSync(flagFile, "");
+  try {
+    say(d, "off-b", "Split the billing module");
+    assert.deepEqual(opened(d, "off-b"), [], "no capture");
+    assert.equal(hook("SessionStart", d, "off-c", { source: "startup" }), null, "no last-thread line");
+    assert.equal(hook("Stop", d, "off-b"), null, "no close-ask");
+  } finally { fs.rmSync(flagFile); }
+  const help = cli(d, ["now", "--help"], "off-h");
+  assert.equal(help.code, 0);
+  assert.match(help.out, /open-adhd now/);
+  assert.equal(opened(d).filter((r) => r.text === "--help").length, 0, "--help is not a thread");
+});

@@ -54,7 +54,9 @@ const hostSession = () => process.env.CLAUDE_CODE_SESSION_ID || process.env.PI_S
 
 export function main(argv = process.argv.slice(2)) {
   const args = [...argv];
-  const cmd = args.shift();
+  const first = args.shift();
+  // `--help` / `-h` anywhere (outside the hook) prints the usage instead of becoming a thread or an argument.
+  const cmd = first !== "hook" && [first, ...args].some((a) => a === "--help" || a === "-h") ? "help" : first;
   // The hook reads neither the working directory nor the language first: a pre-tool call is classified before any lookup.
   if (cmd === "hook") return hook(args);
   const cwd = process.cwd();
@@ -288,7 +290,7 @@ export function main(argv = process.argv.slice(2)) {
   open-adhd stats [--json]
   open-adhd week [--days 7] [--json] · what closed, stayed open, was parked or dropped, and what each note led to
   open-adhd hook [--format claude|agy] <Event>`);
-        return cmd ? 1 : 0;
+        return cmd && cmd !== "help" ? 1 : 0;
     }
   } catch (e) {
     console.error(e.message);

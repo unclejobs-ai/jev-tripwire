@@ -44,6 +44,14 @@
     [
       "고칠 것:\n1. 로그인\n2. 결제\n3. 알림",
       "고칠 것:"
+    ],
+    [
+      "──────────────────\n결제 버그 고쳐줘",
+      "결제 버그 고쳐줘"
+    ],
+    [
+      "Read the Rex docs and summarise them",
+      "Read the Rex docs and summarise them"
     ]
   ],
   "noThread": [
@@ -64,6 +72,14 @@
     "[from agy · 답은 ss-agy 또는 agy 탭으로] /reload",
     "[from agy · 답은 ss-agy 또는 agy 탭으로] Please run /reload",
     "**From captain** (/Users/demo/work)\\n\\n_injected now_\\n\\n/reload",
-    "From Design, contacting the Calendar lead as requested. Owner verbatim 「Polish the empty state」"
+    "From Design, contacting the Calendar lead as requested. Owner verbatim 「Polish the empty state」",
+    "Read /Users/demo/work/handoff/desk-v3/BRIEF.md and build it.",
+    "Read in full /Users/demo/work/handoff/main-22-context.md, then state/main.md.",
+    "Read the contract /Users/demo/work/handoff/briefing-v2/CONTRACT.md",
+    "Read and execute the brief /Users/demo/work/handoff/photo/BRIEF.md",
+    "Brief /Users/demo/work/handoff/status/mvp/BRIEF-3.md",
+    "Fix round for SS-18d3b. Read the brief /Users/demo/work/handoff/ss-18/FIX.md",
+    "You continue DESK-RAIL-FU in ~/work/ss-desk-wt/rail-fu and finish the rail.",
+    "──────────────────"
   ]
 }

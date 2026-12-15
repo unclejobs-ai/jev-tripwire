@@ -34,6 +34,14 @@ export function isOff(root) {
   if (fs.existsSync(path.join(os.homedir(), ".openadhd", "off"))) return true;
   return !!root && fs.existsSync(kpath(root, "off"));
 }
+/**
+ * Threads switched off for this user (OPENADHD_THREADS=0 or ~/.openadhd/threads-off): no capture, no last-thread line or
+ * resume picker, no close-ask. Guards, parking, dropped recall and the CLI keep working.
+ */
+export function threadsOff() {
+  if (process.env.OPENADHD_THREADS === "0") return true;
+  return fs.existsSync(path.join(os.homedir(), ".openadhd", "threads-off"));
+}
 export const appendJsonl = (file, obj) => {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.appendFileSync(file, JSON.stringify(obj) + "\n");
