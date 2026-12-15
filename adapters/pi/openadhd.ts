@@ -108,10 +108,13 @@ interface HostAPI {
   on(event: string, handler: (event: any, ctx?: any) => any): void;
 }
 
+// Worker sessions: one-task worker tabs (SS_DONE_ATTEMPT + PI_INTERCOM_STABLE_ID) and pi-subagents children
+// (PI_SUBAGENT_CHILD=1). They have an assignment, so their prompts never start a thread. A lead has only
+// OPENADHD_RESUME=widget and still records the prompts typed at it.
+const worker = () => process.env.PI_SUBAGENT_CHILD === "1" || !!process.env.SS_DONE_ATTEMPT?.trim() || !!process.env.PI_INTERCOM_STABLE_ID?.trim();
 // Env a session is started with when no person is there to answer a modal: a dedicated lead, or a worker tab
-// spawned with a done attempt (SS_DONE_ATTEMPT) or a stable intercom id (PI_INTERCOM_STABLE_ID). A person's own
-// session has none of them.
-const unattended = () => process.env.OPENADHD_RESUME === "widget" || !!process.env.SS_DONE_ATTEMPT?.trim() || !!process.env.PI_INTERCOM_STABLE_ID?.trim();
+// spawned with a done attempt or a stable intercom id. A person's own session has none of them.
+const unattended = () => process.env.OPENADHD_RESUME === "widget" || worker();
 
 export default function openadhd(pi: HostAPI): void {
   pi.on("tool_call", (event: ToolCallEvent, ctx?: HandlerContext) => {
@@ -243,7 +246,7 @@ export default function openadhd(pi: HostAPI): void {
   pi.on("agent_settled", (event: SettledEvent, ctx?: HandlerContext) => {
     try {
       if (event?.aborted || !ctx?.hasUI) return undefined;
-      notify(ctx, threadMoment("stop", { cwd: process.cwd(), session: sessionOf(ctx), attended: true }).user);
+      notify(ctx, threadMoment("stop", { cwd: process.cwd(), session: sessionOf(ctx), subagent: worker(), attended: true }).user);
     } catch {}
     return undefined;
   });
@@ -278,7 +281,7 @@ export default function openadhd(pi: HostAPI): void {
       clearLine(ctx);
       const text = kept?.text ?? event.prompt;
       const p = event.messageType !== "custom" && typeof text === "string"
-        ? threadMoment("prompt", { cwd, session, text, subagent: !!kept?.extension, attended: !!ctx?.hasUI })
+        ? threadMoment("prompt", { cwd, session, text, subagent: !!kept?.extension || worker(), attended: !!ctx?.hasUI })
         : { notes: [], user: "", captured: false };
       const notes = [...(pending.get(session) || []), ...p.notes];
       pending.delete(session);

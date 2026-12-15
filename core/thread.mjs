@@ -14,7 +14,7 @@
 import path from "node:path";
 import crypto from "node:crypto";
 import { homeDir, appendJsonl, readJsonl, ts, logEvent, repoOf, isOff, isProject, kpath, hash, asScope, readSession, updateSession } from "./state.mjs";
-import { isTypedRequest, ownText } from "./commands.mjs";
+import { isTypedRequest, ownText, isRelayPrompt } from "./commands.mjs";
 import { t } from "./i18n.mjs";
 
 export const threadsFile = () => path.join(homeDir(), "threads.jsonl");
@@ -64,7 +64,7 @@ export function glanceLine(text) {
  * pull detector's classifier), a slash command, or only a greeting or "go on".
  */
 export function threadFromPrompt(prompt) {
-  if (!isTypedRequest(prompt) || isLeadRelay(prompt)) return "";
+  if (!isTypedRequest(prompt) || isRelayPrompt(prompt)) return "";
   const text = oneLine(ownText(prompt).split("\n").find((l) => l.trim()) || "");
   if (!text || ACK.test(text) || PROBE.test(text) || text.startsWith("/")) return "";
   return text;
@@ -147,13 +147,11 @@ export function currentThread(target, list) {
   return all.findLast((th) => undecided(th) && (!s.session || !th.session) && localDay(th.at) === today) || null;
 }
 // The sender's preamble survives truncation even if the quoted request does not.
-const isLeadRelay = (text) => /^\s*From [^,\n]+, contacting the [^.\n]+ lead as requested\.\s+Owner verbatim\b/i.test(text);
-
 /** Skip previously captured relays on re-entry without changing the stored threads. */
 export function lastThread(target, list) {
   const s = asScope(target);
   const others = (list || threadsOf(s)).filter((th) =>
-    undecided(th) && (!s.session || th.session !== s.session) && !(th.source === "auto" && isLeadRelay(th.text)));
+    undecided(th) && (!s.session || th.session !== s.session) && !(th.source === "auto" && isRelayPrompt(th.text)));
   return { last: others.at(-1) || null, open: others.length };
 }
 /**

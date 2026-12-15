@@ -27,6 +27,10 @@ const PULL_PROMPT = /(끌린다|끌려|이거 (해볼까|써볼까|넣을까|도
 // Text the user did not type as a request: harness notifications, sub-agent hand-backs, injected reminders, slash
 // command echoes and command output. Such a prompt is never a pull.
 const HARNESS_PROMPT = /\[SYSTEM NOTIFICATION\b|<task-notification>|<agent-message\b|\[Subagent hand-back\]|<system-reminder\b|<command-(name|message|args)>|<local-command-(stdout|stderr)>/i;
+// Text relayed into a session by another agent or a tool: ss-tell (`[from agy · 답은 ss-agy 또는 agy 탭으로] ...`),
+// pi-intercom (`**From name** (cwd) ...`) and the older lead-relay preamble. It was not typed at this session.
+const RELAY_PROMPT = /^\s*(?:\[from [^\]\n]+ · 답은 ss-agy 또는 agy 탭으로\]|\*\*From [^*\n]+\*\* \([^)]*\)|From [^,\n]+, contacting the [^.\n]+ lead as requested\.\s+Owner verbatim\b)/i;
+export const isRelayPrompt = (prompt = "") => RELAY_PROMPT.test(String(prompt ?? ""));
 // open-adhd's own output (compass, notes, stop reminders) echoed back.
 const OWN_OUTPUT = /^\s*(\[open-adhd\]|open-adhd\s*(—|:|·|상태)|이 요청은 새 것에 끌린 것일 수 있다|This prompt may be a new pull)/;
 export const INSTALL_CMD = /\b(brew\s+(install|tap)|npm\s+(i|install)\s+-g|pnpm\s+add\s+-g|bun\s+add\s+-g|pipx?\s+install|cargo\s+install|gh\s+skill\s+install|claude\s+plugin\s+install|mas\s+install)\b/;
@@ -46,7 +50,7 @@ const LIST_ITEM = /^\s*(\d{1,2}[.)]|[-*•])\s+\S/gm;
  */
 export function isTypedRequest(prompt = "") {
   const p = String(prompt ?? "");
-  if (HARNESS_PROMPT.test(p) || OWN_OUTPUT.test(p) || BRIEF_OPENER.test(p)) return false;
+  if (HARNESS_PROMPT.test(p) || OWN_OUTPUT.test(p) || BRIEF_OPENER.test(p) || isRelayPrompt(p)) return false;
   const headings = (p.match(/^#{1,6}\s/gm) || []).length;
   if (p.length > 300 && (ownText(p).match(LIST_ITEM) || []).length >= 3) return false;
   return !(p.length > 2000 || headings >= 2 || (headings && p.length > 200));
