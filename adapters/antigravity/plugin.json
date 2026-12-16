@@ -1,8 +1,8 @@
 {
-  "name": "open-adhd",
-  "displayName": "open-adhd — Adaptive Harness",
-  "version": "0.6.0",
-  "description": "Zero-dependency 4-layer adaptive harness (Aim · Decide · Hold · Deliver) with behavioral pattern detection, 2-tool local MCP, an isolated verifier agent, and 3 agentskills.io skills.",
-  "repository": "https://github.com/unclejobs-ai/openadhd",
+  "name": "jev-tripwire",
+  "displayName": "Jev Tripwire",
+  "version": "0.7.0",
+  "description": "Jev Tripwire — a zero-dependency guard that blocks irreversible and heavy agent commands until the target is shown and confirmed.",
+  "repository": "https://github.com/unclejobs-ai/jev-tripwire",
   "license": "MIT"
 }

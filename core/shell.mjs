@@ -1,4 +1,4 @@
-// open-adhd core · shell reader for the command guard. It follows bash quoting, comments, substitutions and
+// jev-tripwire core · shell reader for the command guard. It follows bash quoting, comments, substitutions and
 // heredocs closely enough to find every command a line may run, and it flags anything outside a plain subset
 // (`unknown`) and text the shell cannot read (`incomplete`).
 
@@ -10,7 +10,7 @@ const KEYWORDS = new Set(["if", "then", "else", "elif", "fi", "do", "done", "whi
 // Reserved words that run the command after them: kept as words so the guard follows them.
 const LEADERS = new Set(["time", "coproc"]);
 const HEADERS = new Set(["for", "select", "case", "function"]);
-const MARKER = /^#\s*open-adhd:confirmed\s+(.+)$/;
+const MARKER = /^#\s*jev-tripwire:confirmed\s+(.+)$/;
 
 const ESC = { a: "\x07", b: "\b", e: "\x1b", E: "\x1b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v", "\\": "\\", "'": "'", '"': '"', "?": "?" };
 /** Decode the escapes of a `$'..'` body or of printf/echo -e text. */

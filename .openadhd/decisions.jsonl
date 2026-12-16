@@ -1,4 +1,0 @@
-{"at":"2026-12-02T17:52:39.872Z","question":"frame 관문을 못 넘은 채 다음 단계로 가는가","options":["기다린다","넘긴다"],"chose":"넘긴다","why":"0단계 근거: 내부 제품 5개 실패 사례 분석으로 시작","undo":"open-adhd set stage frame","missing":["evidence5","competitors3"]}
-{"at":"2026-12-02T18:42:35.748Z","question":"v0.2 범위","options":["안전 수정만","안전 수정 + 멘토 재구성"],"chose":"안전 수정 + 멘토 재구성","why":"리서치 16개 지적 반영 및 멘토 역할 재구성","undo":"git revert v0.2"}
-{"at":"2026-12-02T22:09:12.821Z","question":"제품 이름과 핵심 키워드","options":["Keel","Tracer","adhd + NOW/NOT NOW"],"chose":"adhd + NOW/NOT NOW","why":"Aim·Decide·Hold·Deliver 및 NOW/NOT NOW 핵심 개념 채택","undo":"이름 일괄 치환"}
-{"at":"2026-12-02T22:45:26.929Z","question":"오픈소스 프로젝트 이름","options":["adhd","open-adhd"],"chose":"open-adhd","why":"질환 단독 명칭 대신 오픈소스 하네스 이름 open-adhd 채택","undo":"이름 일괄 치환"}

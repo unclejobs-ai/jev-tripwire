@@ -1,14 +1,14 @@
 {
-  "name": "open-adhd",
-  "description": "OpenAdhd — a focus harness for coding agents: one NOW, scoped bets, and guards before irreversible commands.",
+  "name": "jev-tripwire",
+  "description": "Jev Tripwire — a zero-dependency guard that blocks irreversible and heavy agent commands until the target is shown and confirmed.",
   "owner": {
-    "name": "open-adhd contributors"
+    "name": "jev-tripwire contributors"
   },
   "plugins": [
     {
-      "name": "open-adhd",
+      "name": "jev-tripwire",
       "source": "./",
-      "description": "OpenAdhd — Aim · Decide · Hold · Deliver (4-layer adaptive harness)."
+      "description": "Jev Tripwire — a zero-dependency guard that blocks irreversible and heavy agent commands until the target is shown and confirmed."
     }
   ]
 }

@@ -1,4 +1,4 @@
-// open-adhd core · shell command guard. Two parts:
+// jev-tripwire core · shell command guard. Two parts:
 // 1. `legacyCheck` is the original text check. Whatever it blocks stays blocked, with three exceptions: a command that
 //    only mentions the kill switch (switchMentionOnly) is not blocked for the mention (`detect` still reads it); for
 //    bash, a delete target is read as the literal words the shell reads (quoted or escaped spaces), for the forbidden
@@ -31,7 +31,7 @@ export function legacyCheck(cmd, cwd, root, read = null) {
     const words = read ? literalWords(target) : null;
     if (/^rm|find/.test(hit.d.what) || hit.d.what === "xargs rm") {
       // An outside folder may be named only by a lone command (nothing earlier in the call can swap a parent for a link).
-      const lone = parts.length === 1 && !/[`<>]|\$\(/.test(cmd.replace(/#\s*open-adhd:confirmed.*$/, ""));
+      const lone = parts.length === 1 && !/[`<>]|\$\(/.test(cmd.replace(/#\s*jev-tripwire:confirmed.*$/, ""));
       const bad = target ? forbiddenTarget(words || target, cwd, root, hit.d.what === "find -delete", hit.d.what === "rm -rf" && lone) : "";
       if (bad) return { rule: "forbidden-delete", target: bad };
     }
@@ -45,8 +45,8 @@ export function legacyCheck(cmd, cwd, root, read = null) {
 
 // ---------- kill switch: a mention is not a write ----------
 
-// The switch file, its env variable, or the .openadhd folder itself (`cd .openadhd && touch off` names it too).
-const NAMES_SWITCH = /\.openadhd\/+off\b|OPENADHD_OFF|\.openadhd\/*(["']|$)/;
+// The switch file, its env variable, or the .jev-tripwire folder itself (`cd .jev-tripwire && touch off` names it too).
+const NAMES_SWITCH = /\.jev-tripwire\/+off\b|JEV_TRIPWIRE_OFF|\.jev-tripwire\/*(["']|$)/;
 // Commands that change what a later command name means or runs (alias cat=touch, PATH, functions): with one of these
 // anywhere in the line, nothing is lifted.
 const SHELL_STATE = new Set(["alias", "unalias", "function", "hash", "enable", "export", "set", "shopt", "source", ".", "eval", "exec", "declare", "typeset", "local", "readonly", "builtin", "command", "trap"]);
@@ -83,7 +83,7 @@ function mentionHead(values) {
  * True when the command names the kill switch only as text. It must read as a plain list of simple commands (nothing
  * the reader marks unknown or incomplete: no wrapper, subshell, substitution, variable or keyword) with no assignment
  * and no command that changes later commands (alias, export, eval …). No redirection may name the switch, and every
- * command whose words, heredoc or here-string name it (or the .openadhd folder) must be a reading or printing command,
+ * command whose words, heredoc or here-string name it (or the .jev-tripwire folder) must be a reading or printing command,
  * a git message or read subcommand, or a gh pr/issue text command, called by its bare name, whose output goes nowhere
  * but the screen or a pipe of printing filters (so the name cannot be written into a file or run).
  */
@@ -395,16 +395,18 @@ const SQL = new Set(["psql", "mysql", "mariadb", "sqlite3", "duckdb", "sqlcmd", 
 const CODE = new Set(["awk", "gawk", "mawk", "nawk", "perl", "python", "python2", "python3", "node", "ruby", "php", "osascript", "deno", "bun", "lua", "Rscript", "expect"]);
 const WRITERS = new Set(["touch", "cp", "mv", "ln", "install", "tee", "mkdir", "dd", "rsync", "truncate", "export", "declare", "typeset", "local", "readonly", "launchctl", "setenv", "ditto"]);
 const DELETERS = new Set(["rm", "unlink", "rmdir", "shred", "srm", "rimraf"]);
-const OFF_PATH = /\.openadhd\/+off\b/;
+const OFF_PATH = /\.jev-tripwire\/+off\b/;
 /** A path whose last component is exactly the kill-switch file, with repeated slashes and `.`/`..` segments normalised. */
-const offPath = (v) => /(^|\/)\.openadhd\/off\/?$/.test(path.posix.normalize(String(v)));
-const OFF_ENV = /(^|\s)OPENADHD_OFF=1\b/;
+const offPath = (v) => /(^|\/)\.jev-tripwire\/off\/?$/.test(path.posix.normalize(String(v)));
+const OFF_ENV = /(^|\s)JEV_TRIPWIRE_OFF=1\b/;
 const SCAN = [
   ["rm -rf", /(^|[^\w.-])rm[ \t]+([^\s;&|]+[ \t]+)*?(-[a-zA-Z]*[rR][a-zA-Z]*|--recursive)(?=[\s;&|)]|$)/],
   ["find -delete", /\bfind\b[^;&|\n]*\s-delete\b/],
   ["find -delete", /\bfind\b[^;&|\n]*\s-(exec|execdir|ok|okdir)\s+(\S*\/)?(rm|unlink)\b/],
   ["xargs rm", /\bxargs\b[^;&|\n]*\brm\b/],
   ["force push", /\bgit\b[^;&|\n]*\spush\b[^;&|\n]*\s(--force(?!-)|-[a-zA-Z]*f\b|--mirror\b|\+\S)/],
+  ["force push", /\bgit\b[^;&|\n]*\spush\b(?=[^;&|\n]*\s--force-with-lease\b)(?=[^;&|\n]*[\s:/](main|master)\b)/],
+  ["DB reset", /\bsupabase\b[^;&|\n]*\sdb\s+reset\b/],
   ["git reset --hard", /\bgit\b[^;&|\n]*\sreset\b[^;&|\n]*\s--hard\b/],
   ["git clean -f", /\bgit\b[^;&|\n]*\sclean\b[^;&|\n]*\s-[a-zA-Z]*f/],
   ["git branch -D", /\bgit\b[^;&|\n]*\sbranch\b[^;&|\n]*\s-[a-zA-Z]*D\b/],
@@ -421,7 +423,7 @@ function scanCode(text) {
     .replace(/\\([\s\S])/g, "$1")
     .replace(/['"]/g, "")
     .replace(/\/\*[\s\S]*?\*\//g, " ");
-  if (OFF_PATH.test(flat) || /OPENADHD_OFF\s*=\s*1/.test(flat)) hit("killswitch");
+  if (OFF_PATH.test(flat) || /JEV_TRIPWIRE_OFF\s*=\s*1/.test(flat)) hit("killswitch");
   for (const [what, re] of SCAN) if (re.test(flat)) hit("unknown", what);
 }
 
@@ -924,12 +926,12 @@ class Detector {
           if (remote) { this.payload(remote, env, o.depth, "", o.xargs); this.run(lex(remote, true).cmds[0]?.words || [], c, env, { ...o, marker: "" }); }
           return;
         }
-        case "open-adhd": case "openadhd": case "openadhd.mjs": {
+        case "jev-tripwire": case "tripwire.mjs": {
           const k = words.findIndex((x) => x.value === "--");
           if (args[0]?.value === "heavy" && k > i) { i = k + 1; continue; }
           return;
         }
-        case "npx": case "bunx": {
+        case "npx": case "bunx": case "pnpx": {
           const call = wrapperCall(words, i + 1, "pw", ["package", "workspace"], "c", ["call"]);
           if (call !== undefined) return this.payload(call, env, o.depth);
           i = skip("pw", ["package", "workspace"]);
@@ -1005,7 +1007,10 @@ class Detector {
       if (k >= 0 && values.slice(k + 1).some((v) => /^(ns|namespaces?)(\/|$)/.test(v))) this.confirm("infra destroy", [], o);
       return;
     }
-    if (SQL.has(name)) {
+    // supabase db reset wipes the database; any other supabase db subcommand is read like a SQL client.
+    const supabaseDb = name === "supabase" && values.includes("db");
+    if (supabaseDb && values.slice(values.indexOf("db") + 1).find((v) => !isOpt(v)) === "reset") this.confirm("DB reset", [], o);
+    if (SQL.has(name) || supabaseDb) {
       const parts = [...values, o.stdin()], text = parts.join("\n").replace(/\/\*[\s\S]*?\*\//g, " ");
       // A bare TRUNCATE counts only as a statement, not inside a string or a comment.
       if (/\b(drop\s+(table|database|schema)|truncate\s+table\s+[A-Za-z_"`])/i.test(text)
@@ -1184,6 +1189,8 @@ class Detector {
     if (sub === "clean" && has(/^--f(o(r(ce?)?)?)?$/, "f") && !dry) { what = "git clean -f"; targets = []; }
     if (sub === "push" && !dry) {
       if (has(/^--f(o(r(ce?)?)?)?$|^--mi(r(r(or?)?)?)?$/, "f") || plain.some((x) => x.value.startsWith("+"))) { what = "force push"; targets = plain; }
+      // --force-with-lease stays allowed on a feature branch, not on main or master.
+      else if (has(/^--force-with-lease(=|$)/) && plain.some((x) => /^(\S*:)?(refs\/heads\/)?(main|master)$/.test(x.value))) { what = "force push"; targets = plain; }
       else if (has(/^--del(e(te?)?)?$/, "d") || plain.some((x) => /^:./.test(x.value))) { what = "delete remote branch"; targets = plain; }
     }
     if (sub === "branch" && (has(/^-D$/, "D") || (has(/^--del(e(te?)?)?$/, "d") && has(/^--f(o(r(ce?)?)?)?$/, "f")))) { what = "git branch -D"; targets = plain; }

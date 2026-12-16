@@ -1,4 +1,4 @@
-// open-adhd core · reading a tool call: shell/write tool names, destructive and pull patterns, delete targets, write targets.
+// Jev Tripwire · reading a tool call: shell/write/code tool names, destructive patterns, delete targets, write targets.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -7,66 +7,27 @@ import { execFileSync } from "node:child_process";
 export const SHELL_TOOLS = /^(bash|shell|powershell|monitor|exec|exec_command|run_terminal_cmd|terminal|run_command)$/i;
 export const WRITE_TOOLS = /^(write|edit|multiedit|create|notebookedit|str_replace|str_replace_editor|write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content)$/i;
 export const PATCH_TOOLS = /^(apply_patch|patch)$/i;
+// Tools whose input is a script that may run shell commands through other tools (pi codemode, omp eval).
+export const CODE_TOOLS = /^(codemode|eval)$/i;
 export const DESTRUCTIVE = [
   { what: "rm -rf", re: /^\s*(sudo\s+)?rm\s+(-[a-zA-Z]*r[a-zA-Z]*f[a-zA-Z]*|-[a-zA-Z]*f[a-zA-Z]*r[a-zA-Z]*|-r\s+-f|-f\s+-r|--recursive\s+--force|--force\s+--recursive)\s+(.+)$/, target: (m) => m[3] },
   { what: "find -delete", re: /^\s*find\s+(\S+).*\s-delete\b/, target: (m) => m[1] },
   { what: "xargs rm", re: /\bxargs\b.*\brm\b/, target: () => "" },
   { what: "force push", re: /^\s*git\s+push\b(?!.*--force-with-lease)(?=.*(\s--force\b|\s-f\b|\s\+[\w./-]+|\s--mirror\b)).*$/, target: (m) => pushRefs(m[0]) },
+  // --force-with-lease stays allowed on a feature branch, not on main or master.
+  { what: "force push", re: /^\s*git\s+push\b(?=.*\s--force-with-lease\b)(?=.*\s(?:\S*:)?(?:refs\/heads\/)?(?:main|master)(?:\s|$)).*$/, target: (m) => pushRefs(m[0]) },
   { what: "delete remote branch", re: /^\s*git\s+push\b.*(\s--delete\b|\s-d\b|\s:[\w./-]+).*$/, target: (m) => pushRefs(m[0]) },
   { what: "git reset --hard", re: /^\s*git\s+reset\s+--hard\b(.*)$/, target: (m) => m[1] },
   { what: "git clean -f", re: /^\s*git\s+clean\s+-[a-zA-Z]*f/, target: () => "" },
   { what: "git branch -D", re: /^\s*git\s+branch\s+(-D|--delete\s+--force)\s+(.+)$/, target: (m) => m[2] },
   { what: "DB drop/truncate", re: /\b(drop\s+(table|database|schema)|truncate\s+table)\b/i, target: () => "" },
+  { what: "DB reset", re: /^\s*((npx|bunx|pnpx)\s+)?supabase\s+db\s+reset\b/, target: () => "" },
   { what: "disk overwrite", re: /^\s*(sudo\s+)?dd\b(?=.*\bof=\/dev\/)/, target: () => "/dev" },
   { what: "infra destroy", re: /\b(terraform|tofu|pulumi)\s+destroy\b|\bkubectl\s+delete\s+(ns|namespace)\b/, target: () => "" },
 ];
 function pushRefs(seg) { return seg.replace(/^\s*git\s+push\s*/, "").split(/\s+/).filter((x) => x && !x.startsWith("-")).join(" "); }
-// A pull is the user wanting to start something new. Bare "잠깐" (wait), "새로 시작/만들어" (restart / make one),
-// "let's try again" and a link next to a verb are everyday in-task wording, so they do not count on their own.
-const PULL_PROMPT = /(끌린다|끌려|이거 (해볼까|써볼까|넣을까|도입)|새로 (만들까|만들어 ?볼까|시작할까|시작해 ?볼까)|설치해 ?(볼까|줘)|도입(해|할까)|let'?s try (?!(it |that |this )?again\b)|should (i|we) (try|add|use)\b|(found|check out|saw|discovered) (a|this|another) new (tool|app|skill|plugin|framework|library))/i;
-// Text the user did not type as a request: harness notifications, sub-agent hand-backs, injected reminders, slash
-// command echoes and command output. Such a prompt is never a pull.
-const HARNESS_PROMPT = /\[SYSTEM NOTIFICATION\b|<task-notification>|<agent-message\b|\[Subagent hand-back\]|<system-reminder\b|<command-(name|message|args)>|<local-command-(stdout|stderr)>/i;
-// Text relayed into a session by another agent or a tool: ss-tell (`[from agy · 답은 ss-agy 또는 agy 탭으로] ...`),
-// pi-intercom (`**From name** (cwd) ...`) and the older lead-relay preamble. It was not typed at this session.
-const RELAY_PROMPT = /^\s*(?:\[from [^\]\n]+ · 답은 ss-agy 또는 agy 탭으로\]|\*\*From [^*\n]+\*\* \([^)]*\)|From [^,\n]+, contacting the [^.\n]+ lead as requested\.\s+Owner verbatim\b)/i;
-export const isRelayPrompt = (prompt = "") => RELAY_PROMPT.test(String(prompt ?? ""));
-// open-adhd's own output (compass, notes, stop reminders) echoed back.
-const OWN_OUTPUT = /^\s*(\[open-adhd\]|open-adhd\s*(—|:|·|상태)|이 요청은 새 것에 끌린 것일 수 있다|This prompt may be a new pull)/;
-export const INSTALL_CMD = /\b(brew\s+(install|tap)|npm\s+(i|install)\s+-g|pnpm\s+add\s+-g|bun\s+add\s+-g|pipx?\s+install|cargo\s+install|gh\s+skill\s+install|claude\s+plugin\s+install|mas\s+install)\b/;
-/** True when a typed request (isTypedRequest) looks like a pull toward something new; pasted blocks, code and quotes are not read. */
-export function looksLikePull(prompt = "") {
-  return isTypedRequest(prompt) && PULL_PROMPT.test(ownText(prompt));
-}
-// A brief for an agent: it opens by giving a role or pointing at a brief, or (over 300 characters) lists three or more
-// numbered or bulleted items.
-// A pointer to a brief file that starts an agent session ("Read /Users/…/BRIEF.md", "Read and execute the brief ~/…",
-// "Brief /Users/…", "Fix round for X. Read the brief /…", "You continue X in ~/…"): an assignment, not a typed request.
-const BRIEF_POINTER = /^\s*(?:read(?: and execute| in full)?(?: the (?:brief|contract))?|brief|you continue\b[^\n]*?|fix round\b[^\n]*?read the brief)\s+(?:\/Users\/|\/home\/|~\/|\$HOME\/)\S/i;
-const BRIEF_OPENER = /^\s*(you are|you're|your (task|job|role|goal) is|act as|follow the brief|당신은|너는 [^\n]{0,40}(이다|야)[.\s])/i;
-const LIST_ITEM = /^\s*(\d{1,2}[.)]|[-*•])\s+\S/gm;
-/**
- * True when a prompt is something a person typed as a request: not harness text (notifications, hand-backs, reminders,
- * command echoes), not our own output, and not a document — a brief or report (two Markdown headings, or one in a
- * prompt over 200 characters; a role opener; three list items in a prompt over 300 characters) or any prompt over
- * 2000 characters.
- */
-export function isTypedRequest(prompt = "") {
-  const p = String(prompt ?? "");
-  if (HARNESS_PROMPT.test(p) || OWN_OUTPUT.test(p) || BRIEF_OPENER.test(p) || BRIEF_POINTER.test(p) || isRelayPrompt(p)) return false;
-  const headings = (p.match(/^#{1,6}\s/gm) || []).length;
-  if (p.length > 300 && (ownText(p).match(LIST_ITEM) || []).length >= 3) return false;
-  return !(p.length > 2000 || headings >= 2 || (headings && p.length > 200));
-}
-/** The part of a prompt the person wrote: pasted blocks, code fences and quoted lines are left out. */
-export function ownText(prompt = "") {
-  return String(prompt ?? "")
-    .replace(/<pasted_content\b[\s\S]*?<\/pasted_content>/gi, "\n")
-    .replace(/```[\s\S]*?(```|$)/g, "\n")
-    .replace(/^\s*>.*$/gm, "");
-}
-export const KILL_SWITCH_TOUCH = /(\.openadhd\/off\b|OPENADHD_OFF\s*=\s*1)/;
-const CONFIRM = /#\s*open-adhd:confirmed\s+(.+)$/;
+export const KILL_SWITCH_TOUCH = /(\.jev-tripwire\/off\b|JEV_TRIPWIRE_OFF\s*=\s*1)/;
+const CONFIRM = /#\s*jev-tripwire:confirmed\s+(.+)$/;
 
 export function segments(cmd) {
   const m = cmd.match(CONFIRM);
@@ -104,7 +65,27 @@ function holdsBase(tok, base, cwd) {
  * Trash, an item inside ~/Library/Caches, or a dependency or build folder under ~/Workspace (regenerable).
  */
 export function confirmableOutside(written) {
-  return appBundle(written) || ignoredBuildDir(written) || hfSessionDir(written) || regenerable(written);
+  return !protectedTarget(written) && (appBundle(written) || ignoredBuildDir(written) || hfSessionDir(written) || regenerable(written));
+}
+/**
+ * True for a path no confirmed `rm -rf` may name from outside the project (inside it, the marker is still needed): a
+ * data store (pgdata, postgres/data, postgresql/data, convex_data, *.sqlite, *.sqlite3, *.db) or the ss-work core:
+ * ~/ss-work itself, its rules, reports, infra and bin folders and anything in them, and under squads anything but an
+ * item inside a lane's scratch folder (squads, a lane, a lane's scratch folder and a lane's other folders).
+ */
+export function protectedTarget(written) {
+  const abs = String(written);
+  if (/(^|\/)(pgdata|convex_data)\/?$|\/postgres(ql)?\/data\/?$|\.(sqlite3?|db)\/?$/i.test(abs)) return true;
+  const h = os.homedir();
+  let rh = h;
+  try { rh = fs.realpathSync.native(h); } catch {}
+  for (const ss of new Set([path.join(h, "ss-work"), path.join(rh, "ss-work")])) {
+    if (!within(ss, abs)) continue;
+    const rel = path.relative(ss, abs).split(path.sep);
+    if (rel[0] === "" || ["rules", "reports", "infra", "bin"].includes(rel[0])) return true;
+    if (rel[0] === "squads" && !(rel.length >= 4 && rel[2] === "scratch")) return true;
+  }
+  return false;
 }
 /**
  * The absolute path a delete target names when it is written as an absolute path that is already normal: no ".",
@@ -279,6 +260,25 @@ export function commandOf(input) {
   if (!input || typeof input !== "object") return "";
   const c = input.command ?? input.CommandLine ?? input.cmd ?? input.script;
   return Array.isArray(c) ? c.join(" ") : typeof c === "string" ? c : "";
+}
+// A `command` key with a string literal value: "…", '…' or `…`.
+const CODE_COMMAND = /\bcommand["']?\s*:\s*("(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`(?:\\[\s\S]|[^`\\])*`)/g;
+const JS_ESCAPES = { n: "\n", t: "\t", r: "\r", b: "\b", f: "\f", v: "\v", 0: "\0", "\n": "" };
+/** The text of a JavaScript string literal; a template's `${…}` becomes `$JS`, a value the guard cannot read. */
+function jsString(lit) {
+  const body = lit[0] === "`" ? lit.slice(1, -1).replace(/\$\{[^}]*\}/g, "$JS") : lit.slice(1, -1);
+  return body.replace(/\\(u\{[0-9a-fA-F]+\}|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2}|[\s\S])/g, (_, e) =>
+    /^[ux]/.test(e) && e.length > 1 ? String.fromCodePoint(parseInt(e.replace(/^u\{?|^x|\}$/g, ""), 16)) : e in JS_ESCAPES ? JS_ESCAPES[e] : e);
+}
+/**
+ * The shell commands a codemode/eval script passes as a `command` string literal (`tools.bash({ command: "…" })`),
+ * read from `code` and `cells[].code`. Prose and strings for other tools are not read; a command held in a variable is
+ * not seen.
+ */
+export function codeCommands(input) {
+  if (!input || typeof input !== "object") return [];
+  const codes = [input.code, ...(Array.isArray(input.cells) ? input.cells.map((c) => c?.code) : [])].filter((c) => typeof c === "string");
+  return codes.flatMap((code) => [...code.matchAll(CODE_COMMAND)].map((m) => jsString(m[1]))).filter((c) => c.trim());
 }
 export function patchPaths(text) {
   const out = [];

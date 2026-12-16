@@ -1,52 +1,29 @@
-// open-adhd core · state files, logs, init. Split out of openadhd.mjs; the entry file re-exports everything here.
+// Jev Tripwire · kill switch, event log and per-session open blocks.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { resolveLang } from "./i18n.mjs";
 
-export const VERSION = "0.6.0";
-export const DEFAULT_BUDGET = 1; // active build bets; more ideas wait in the queue
-export const QUEUE_MAX = 2;
-export const DEFAULT_BET_WEEKS = 2;
-export const LESSON_BLOCK_MAX = 15;
+export const VERSION = "0.7.0";
 
-// ---------- state ----------
-export function findRoot(start = process.cwd()) {
-  let dir = path.resolve(start);
-  for (;;) {
-    if (fs.existsSync(path.join(dir, ".openadhd", "state.json"))) return dir;
-    const up = path.dirname(dir);
-    if (up === dir) return null;
-    dir = up;
+/**
+ * True when a human switched the guard off: JEV_TRIPWIRE_OFF=1, ~/.jev-tripwire/off, or a .jev-tripwire/off file in
+ * the working directory or any folder above it.
+ */
+export function isOff(cwd = process.cwd()) {
+  if (process.env.JEV_TRIPWIRE_OFF === "1") return true;
+  if (fs.existsSync(path.join(homeDir(), "off"))) return true;
+  for (let dir = path.resolve(cwd); ; dir = path.dirname(dir)) {
+    if (fs.existsSync(path.join(dir, ".jev-tripwire", "off"))) return true;
+    if (path.dirname(dir) === dir) return false;
   }
 }
-export const kpath = (root, f) => path.join(root, ".openadhd", f);
-export function load(root) {
-  return JSON.parse(fs.readFileSync(kpath(root, "state.json"), "utf8"));
-}
-export function save(root, s) {
-  fs.writeFileSync(kpath(root, "state.json"), JSON.stringify(s, null, 2) + "\n");
-}
-export function isOff(root) {
-  if (process.env.OPENADHD_OFF === "1") return true;
-  if (fs.existsSync(path.join(os.homedir(), ".openadhd", "off"))) return true;
-  return !!root && fs.existsSync(kpath(root, "off"));
-}
-/**
- * Threads switched off for this user (OPENADHD_THREADS=0 or ~/.openadhd/threads-off): no capture, no last-thread line or
- * resume picker, no close-ask. Guards, parking, dropped recall and the CLI keep working.
- */
-export function threadsOff() {
-  if (process.env.OPENADHD_THREADS === "0") return true;
-  return fs.existsSync(path.join(os.homedir(), ".openadhd", "threads-off"));
-}
-export const appendJsonl = (file, obj) => {
+const appendJsonl = (file, obj) => {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.appendFileSync(file, JSON.stringify(obj) + "\n");
 };
-export const readJsonl = (file) => {
+const readJsonl = (file) => {
   try {
     return fs.readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => {
       try { return JSON.parse(l); } catch { return null; }
@@ -56,192 +33,79 @@ export const readJsonl = (file) => {
   }
 };
 export const ts = () => new Date().toISOString();
-export const days = (ms) => ms / 86400000;
 
-export function init(dir, { name, northStar = "" } = {}) {
-  const root = path.resolve(dir);
-  if (fs.existsSync(kpath(root, "state.json"))) return { root, created: false };
-  fs.mkdirSync(kpath(root, "runtime"), { recursive: true });
-  save(root, {
-    version: 2,
-    name: name || path.basename(root),
-    northStar: { who: "", pain: "", promise: "", sentence: northStar },
-    nonGoals: [],
-    channel: "",
-    budget: DEFAULT_BUDGET,
-    bets: [],
-    createdAt: ts(),
-  });
-  // NOT NOW lives in the home store (parked.mjs); an older notnow.md is read once and never written.
-  const lang = resolveLang();
-  for (const f of ["lessons.jsonl", "triage.jsonl"]) fs.writeFileSync(kpath(root, f), "");
-  fs.writeFileSync(
-    kpath(root, "refs.md"),
-    lang === "ko"
-      ? "# 레퍼런스 · 라이브러리 · 오픈소스\n\n| 이름 | 링크 | 왜 | 라이선스 | 최근 활동 | 확인한 날 |\n|---|---|---|---|---|---|\n"
-      : "# References · Libraries · Open Source\n\n| Name | Link | Why | License | Recent Activity | Checked |\n|---|---|---|---|---|---|\n",
-  );
-  fs.writeFileSync(kpath(root, ".gitignore"), "runtime/\noff\n");
-  return { root, created: true };
-}
-
-
-// ---------- git + runtime session helpers (events, counters, nudges, warning dedup) ----------
-export function git(root, args) {
-  try {
-    return execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 32 << 20 });
-  } catch (e) {
-    return e.stdout ? String(e.stdout) : "";
-  }
-}
-export const lines = (s) => s.split("\n").filter(Boolean);
-// Records and session state live in one home folder (~/.openadhd), so they are written in every repo, with no init.
-// Every row names its repo (the open-adhd root, else the git top level, else the folder, all real paths) and its
-// session. Rows carry rule ids, hashes and targets, never prompt or command text. Old rows in a root's
-// .openadhd/runtime/events.jsonl are still read (readEvents); nothing writes there any more.
-export const homeDir = () => path.join(os.homedir(), ".openadhd");
+// Records and session state live in one home folder (~/.jev-tripwire), written in every repo. Every row names its
+// repo (the git top level, else the folder, as a real path) and its session. Rows carry rule ids, hashes and targets,
+// never command text.
+export const homeDir = () => path.join(os.homedir(), ".jev-tripwire");
 export const homeEvents = () => path.join(homeDir(), "events.jsonl");
 const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
 function gitTop(cwd) {
   try { return execFileSync("git", ["-C", cwd, "rev-parse", "--show-toplevel"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() || null; } catch { return null; }
 }
 export const hash = (v) => crypto.createHash("sha256").update(String(v)).digest("hex").slice(0, 12);
-/**
- * Where a record goes: { root, cwd, session }, with the repo key worked out once, when first needed. A root path
- * (or null) from a caller with no session (the CLI) is accepted too; its session is "".
- */
+/** Where a record goes: { cwd, session }, with the repo key worked out once, when first needed. */
 export function scopeOf(cwd, session = "") {
-  const dir = cwd || process.cwd();
-  return { root: findRoot(dir), cwd: dir, session: String(session || "") };
+  return { cwd: cwd || process.cwd(), session: String(session || "") };
 }
-export const asScope = (x) => (x && typeof x === "object" ? x : { root: x || null, cwd: x || process.cwd(), session: "" });
-export function repoOf(target) {
-  const s = asScope(target);
-  return (s.repo ??= real(s.root || gitTop(s.cwd) || s.cwd));
+export function repoOf(scope) {
+  return (scope.repo ??= real(gitTop(scope.cwd) || scope.cwd));
 }
-/**
- * True when the scope is a project: an open-adhd root, or a git work tree other than the home folder. The home folder
- * and plain folders (no root, no git) are not: nothing is captured there and no last thread is shown (owner 12-11:
- * a fresh pi in ~ showed a probe prompt as "last work").
- */
-export function isProject(target) {
-  const s = asScope(target);
-  if (s.root) return true;
-  const top = gitTop(s.cwd);
-  return !!top && real(top) !== real(os.homedir());
-}
-export function logEvent(target, ev) {
+export function logEvent(scope, ev) {
   try {
-    const s = asScope(target);
-    if (isOff(s.root)) return;
-    appendJsonl(homeEvents(), { at: ts(), repo: repoOf(s), ...(s.session ? { session: s.session } : {}), ...ev });
+    if (isOff(scope.cwd)) return;
+    appendJsonl(homeEvents(), { at: ts(), repo: repoOf(scope), ...(scope.session ? { session: scope.session } : {}), ...ev });
   } catch {}
 }
-/** Rows in the last `bytes` of a JSONL file (the first, cut line is dropped). */
-function readJsonlTail(file, bytes) {
-  let fd;
-  try {
-    fd = fs.openSync(file, "r");
-    const size = fs.fstatSync(fd).size;
-    if (size <= bytes) return readJsonl(file);
-    const buf = Buffer.alloc(bytes);
-    fs.readSync(fd, buf, 0, bytes, size - bytes);
-    return buf.toString("utf8").split("\n").slice(1).filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
-  } catch {
-    return [];
-  } finally {
-    if (fd !== undefined) try { fs.closeSync(fd); } catch {}
-  }
-}
-/**
- * Event rows of a repo: the old ones in its .openadhd/runtime (if any), then the home rows for that repo. The home log
- * holds every repo, so hooks pass `tailBytes` to read only its recent end.
- */
-export function readEvents(root, { tailBytes = 0 } = {}) {
-  const repo = real(root);
-  const home = tailBytes > 0 ? readJsonlTail(homeEvents(), tailBytes) : readJsonl(homeEvents());
-  return [...readJsonl(kpath(root, path.join("runtime", "events.jsonl"))), ...home.filter((r) => r.repo === repo)];
+/** Event rows of one repo (a real path) from the home log. */
+export function readEvents(repo) {
+  const r = real(repo);
+  return readJsonl(homeEvents()).filter((row) => row.repo === r);
 }
 /** The state file of one session (or, with no session id, of the repo). */
-function sessionFile(target) {
-  const s = asScope(target);
-  const key = s.session ? (/^[A-Za-z0-9_-]{1,80}$/.test(s.session) ? "s-" + s.session : "h-" + hash(s.session)) : "r-" + hash(repoOf(s));
+function sessionFile(scope) {
+  const key = scope.session ? (/^[A-Za-z0-9_-]{1,80}$/.test(scope.session) ? "s-" + scope.session : "h-" + hash(scope.session)) : "r-" + hash(repoOf(scope));
   return path.join(homeDir(), "sessions", key + ".json");
 }
-export function readSession(target) {
-  try { return JSON.parse(fs.readFileSync(sessionFile(target), "utf8")) || {}; } catch { return {}; }
+function readSession(scope) {
+  try { return JSON.parse(fs.readFileSync(sessionFile(scope), "utf8")) || {}; } catch { return {}; }
 }
 /** Read, change and write one session's state (written whole through a rename, as sibling calls run at once). */
-export function updateSession(target, fn) {
+function updateSession(scope, fn) {
   try {
-    const f = sessionFile(target);
-    const cur = readSession(target);
+    const f = sessionFile(scope);
+    const cur = readSession(scope);
     const before = JSON.stringify(cur);
     fn(cur);
-    if (JSON.stringify(cur) === before) return cur;
+    if (JSON.stringify(cur) === before) return;
     fs.mkdirSync(path.dirname(f), { recursive: true });
     const tmp = `${f}.${process.pid}.${Date.now()}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(cur));
     fs.renameSync(tmp, f);
-    return cur;
-  } catch {
-    return null;
-  }
-}
-export function queueNudge(target, msg) {
-  if (!msg) return;
-  updateSession(target, (ses) => {
-    const list = Array.isArray(ses.nudges) ? ses.nudges : [];
-    if (!list.includes(msg)) list.push(msg);
-    ses.nudges = list.slice(-3);
-  });
-}
-export function drainNudges(target) {
-  let out = [];
-  updateSession(target, (ses) => {
-    out = Array.isArray(ses.nudges) ? ses.nudges.filter(Boolean) : [];
-    delete ses.nudges;
-  });
-  return out;
-}
-export function warnedRecently(target, key) {
-  let recent = false;
-  updateSession(target, (ses) => {
-    const m = (ses.warned ??= {});
-    if (m[key] && Date.now() - m[key] < 6 * 3600000) recent = true;
-    else m[key] = Date.now();
-  });
-  return recent;
+  } catch {}
 }
 
-// ---------- fired rows and their outcome rows ----------
-// A fired row (a block, a loop warning, a pull note) gets an id and stays open in its session until a later event in
-// the same session settles it with an outcome row { rule: "outcome", of, fired, outcome }. Nothing else settles it.
-//   block: a later guarded call of the same command — "confirmed-rerun" (with the confirm marker) or "retried";
-//          other calls in between leave it open; the next prompt settles it "abandoned".
-//   loop:  the next shell result — "repeated" (same command failed), "recovered" (same command ran), "changed".
-//   pull:  "parked" (open-adhd park / notnow ran), "dropped" (open-adhd drop), "acted" (now / triage), else "ignored"
-//          at the second prompt after it (the first is usually the answer to the note).
-//   recall (a dropped idea named again): settled the same way as a pull.
+// ---------- block rows and their outcome rows ----------
+// A block row gets an id and stays open in its session until a later guarded call of the same command settles it
+// with an outcome row { rule: "outcome", of, fired, outcome }: "confirmed-rerun" (with the confirm marker) or
+// "retried". Other calls in between leave it open.
 const OPEN_MAX = 5;
-export function fire(target, kind, ev, key = "") {
+export function fire(scope, kind, ev, key = "") {
   try {
-    const s = asScope(target);
-    if (isOff(s.root)) return;
+    if (isOff(scope.cwd)) return;
     const id = crypto.randomBytes(6).toString("hex");
-    logEvent(s, { ...ev, id });
-    updateSession(s, (ses) => {
+    logEvent(scope, { ...ev, id });
+    updateSession(scope, (ses) => {
       ses.open = [...(Array.isArray(ses.open) ? ses.open : []), { id, kind, rule: ev.rule, key }].slice(-OPEN_MAX);
     });
   } catch {}
 }
-/** Settle the open fired rows of `kinds`: outcomeFor(item) returns an outcome, or "" to leave the item open. */
-export function settle(target, kinds, outcomeFor) {
+/** Settle the open rows of `kinds`: outcomeFor(item) returns an outcome, or "" to leave the item open. */
+export function settle(scope, kinds, outcomeFor) {
   try {
-    const s = asScope(target);
-    if (isOff(s.root)) return;
+    if (isOff(scope.cwd)) return;
     const done = [];
-    updateSession(s, (ses) => {
+    updateSession(scope, (ses) => {
       if (!Array.isArray(ses.open) || !ses.open.length) return;
       ses.open = ses.open.filter((item) => {
         const outcome = kinds.includes(item.kind) ? outcomeFor(item) : "";
@@ -249,6 +113,6 @@ export function settle(target, kinds, outcomeFor) {
         return !outcome;
       });
     });
-    for (const row of done) logEvent(s, row);
+    for (const row of done) logEvent(scope, row);
   } catch {}
 }

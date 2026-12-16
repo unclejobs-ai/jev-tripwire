@@ -1,43 +1,31 @@
 {
-  "name": "open-adhd",
-  "version": "0.6.0",
-  "description": "OpenAdhd — Aim · Decide · Hold · Deliver. A zero-dependency, 4-layer adaptive harness that helps scattered builders ship across 6 coding agents.",
+  "name": "jev-tripwire",
+  "version": "0.7.0",
+  "description": "Jev Tripwire — a zero-dependency guard that blocks irreversible and heavy agent commands until the target is shown and confirmed.",
   "type": "module",
   "bin": {
-    "open-adhd": "core/openadhd.mjs",
-    "open-adhd-mcp": "core/openadhd-mcp.mjs"
+    "jev-tripwire": "core/tripwire.mjs"
   },
   "exports": {
-    ".": "./core/openadhd.mjs",
-    "./core": "./core/openadhd.mjs",
-    "./patterns": "./core/patterns.mjs",
-    "./i18n": "./core/i18n.mjs",
-    "./mcp": "./core/openadhd-mcp.mjs"
+    ".": "./core/tripwire.mjs",
+    "./core": "./core/tripwire.mjs",
+    "./i18n": "./core/i18n.mjs"
   },
   "files": [
     "core/*.mjs",
     "!core/*.test.mjs",
-    "agents/",
-    "skills/",
     "adapters/",
     "assets/",
     "hooks/",
-    "workflows/",
-    "scripts/validate-skills.mjs",
     ".claude-plugin/",
     "install.mjs",
     "README.md",
     "DESIGN.md",
     "GUARDS.md",
-    "PHILOSOPHY.md",
-    "PHILOSOPHY.ko.md",
     "LICENSE"
   ],
   "scripts": {
-    "test": "node --test core/openadhd.test.mjs core/thread.test.mjs core/parked.test.mjs core/pi.test.mjs core/close.test.mjs core/week.test.mjs core/lang.test.mjs core/guard.test.mjs core/patterns.test.mjs core/openadhd-mcp.test.mjs scripts/validate-skills.test.mjs && node scripts/validate-skills.mjs",
-    "test:core": "node --test core/openadhd.test.mjs core/guard.test.mjs core/patterns.test.mjs",
-    "test:mcp": "node --test core/openadhd-mcp.test.mjs",
-    "test:skills": "node --test scripts/validate-skills.test.mjs && node scripts/validate-skills.mjs"
+    "test": "node --test core/guard.test.mjs core/tripwire.test.mjs core/pi.test.mjs core/fixture-env.test.mjs"
   },
   "engines": {
     "node": ">=20"
