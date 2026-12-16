@@ -1,15 +1,9 @@
 {
-  "name": "open-adhd",
-  "version": "0.6.0",
-  "description": "OpenAdhd: Aim · Decide · Hold · Deliver — a zero-dependency, 4-layer adaptive harness with an offline behavioral pattern engine, 2-tool local MCP server, an isolated verifier agent, and 3 agentskills.io skills.",
+  "name": "jev-tripwire",
+  "version": "0.7.0",
+  "description": "Jev Tripwire — a zero-dependency guard that blocks irreversible and heavy agent commands until the target is shown and confirmed.",
   "author": {
-    "name": "open-adhd contributors"
+    "name": "jev-tripwire contributors"
   },
-  "license": "MIT",
-  "mcpServers": {
-    "open-adhd": {
-      "command": "node",
-      "args": ["${CLAUDE_PLUGIN_ROOT}/core/openadhd-mcp.mjs"]
-    }
-  }
+  "license": "MIT"
 }

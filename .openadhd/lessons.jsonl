@@ -1,3 +1,0 @@
-{"at":"2026-12-02T18:42:35.450Z","mistake":"launching 9 heavy analyses concurrently overloaded the machine","rule":"Wrap heavy builds and full test suites in `open-adhd heavy run -- <cmd>` (one heavy job per machine)"}
-{"at":"2026-12-02T18:42:35.523Z","mistake":"guessed instead of inspecting available local docs when web search failed","rule":"Verify against official docs or local source code before answering"}
-{"at":"2026-12-03T08:30:00.000Z","mistake":"prevent skill bloat and private config leaks","rule":"Keep the skill count <= 7 and validate all skills/agents with `npm test` before shipping"}

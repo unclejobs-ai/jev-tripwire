@@ -1,58 +1,13 @@
 {
   "hooks": {
-    "SessionStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"__OPENADHD_ROOT__/core/openadhd.mjs\" hook SessionStart",
-            "timeout": 5
-          }
-        ]
-      }
-    ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"__OPENADHD_ROOT__/core/openadhd.mjs\" hook UserPromptSubmit",
-            "timeout": 5
-          }
-        ]
-      }
-    ],
     "PreToolUse": [
       {
         "matcher": "Bash|apply_patch",
         "hooks": [
           {
             "type": "command",
-            "command": "node \"__OPENADHD_ROOT__/core/openadhd.mjs\" hook PreToolUse",
+            "command": "node \"__JEV_TRIPWIRE_ROOT__/core/tripwire.mjs\" hook PreToolUse",
             "timeout": 5
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "Bash|apply_patch",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"__OPENADHD_ROOT__/core/openadhd.mjs\" hook PostToolUse",
-            "timeout": 5
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"__OPENADHD_ROOT__/core/openadhd.mjs\" hook Stop",
-            "timeout": 10
           }
         ]
       }

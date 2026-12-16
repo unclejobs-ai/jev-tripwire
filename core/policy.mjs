@@ -1,21 +1,14 @@
-// open-adhd core · tool-call policy: decide block / warn for one call, count failures (shared by every adapter).
+// Jev Tripwire · tool-call policy: block or pass one call (shared by every adapter).
 import os from "node:os";
 import path from "node:path";
 import { t } from "./i18n.mjs";
-import { normalizeCommandSig } from "./patterns.mjs";
-import { load, isOff, ts, logEvent, updateSession, warnedRecently, scopeOf, hash, fire, settle } from "./state.mjs";
-import { nowThing } from "./work.mjs";
-import { recallDropped } from "./parked.mjs";
-import { SHELL_TOOLS, WRITE_TOOLS, PATCH_TOOLS, INSTALL_CMD, segments, expandHome, commandOf, writeTargets } from "./commands.mjs";
-import { insideBets, ALWAYS_OK } from "./scope.mjs";
+import { isOff, logEvent, scopeOf, hash, fire, settle } from "./state.mjs";
+import { SHELL_TOOLS, WRITE_TOOLS, PATCH_TOOLS, CODE_TOOLS, segments, expandHome, commandOf, codeCommands, writeTargets } from "./commands.mjs";
 import { LEGACY_HEAVY, isHeavyCommand, runningHeavy, lockedHeavy, heavyLockDir } from "./heavy.mjs";
 import { legacyCheck, detect, commandWords } from "./guard.mjs";
 import { lex } from "./shell.mjs";
 
-// An open-adhd command that answers a pull note or a dropped recall, and the outcome it records.
-const PULL_ACTION = /\bopen-?adhd(\.mjs)?["']?\s+(now|notnow|triage|park|drop)\b/;
-const PULL_OUTCOME = { park: "parked", notnow: "parked", drop: "dropped" };
-const CONFIRM_MARK = /#\s*open-adhd:confirmed\s+.+$/;
+const CONFIRM_MARK = /#\s*jev-tripwire:confirmed\s+.+$/;
 const READ_ONLY_HEAD = /^\s*(sudo\s+)?(grep|rg|pgrep|pkill|ps|ls|cat|echo|printf|head|tail|sed|awk|which|man|wc|less|kill)\b/;
 // The pre-tool check answers within this time (the hook allows 5 s); a heavy state still unknown then blocks.
 const CHECK_MS = 3500;
@@ -29,19 +22,23 @@ const PS_ESCAPE = /`(?:[0abefnrtv$"'`]|\r?$)/m;
  * original check only) or "" (unknown: text with PowerShell escapes is not refused as unreadable). Returns null or
  * { rule, what, target }. A command the guard fails to read, or an error in either check, blocks, never passes.
  */
-function shellBlock(cmd, cwd, root, host, read) {
+function shellBlock(cmd, scope, host, read) {
   let legacy = null;
   try {
-    legacy = legacyCheck(cmd, cwd, root, host === "powershell" ? null : read);
+    legacy = legacyCheck(cmd, scope.cwd, null, host === "powershell" ? null : read);
     if (legacy || host === "powershell") return legacy;
-    return detect(cmd, cwd, root, read(), {}, host === "" && PS_ESCAPE.test(cmd)) || null;
+    return detect(cmd, scope.cwd, null, read(), {}, host === "" && PS_ESCAPE.test(cmd)) || null;
   } catch (e) {
-    try { logEvent(root, { rule: "guard-error", message: String(e && e.message).slice(0, 200) }); } catch {}
+    logEvent(scope, { rule: "guard-error", message: String(e && e.message).slice(0, 200) });
     return legacy || { rule: "unknown", what: "a command the guard could not read" };
   }
 }
-/** The command text of a shell-like tool call, or "" (writes and patches carry no command). Reads no file. */
+/**
+ * The command text of a shell-like tool call, or "" (writes and patches carry no command). A codemode/eval call gives
+ * the shell commands its code passes as `command` strings, one per line. Reads no file.
+ */
 export function shellCommand(tName, input) {
+  if (CODE_TOOLS.test(tName)) return codeCommands(input).join("\n");
   return !PATCH_TOOLS.test(tName) && (SHELL_TOOLS.test(tName) || !WRITE_TOOLS.test(tName)) ? commandOf(input) : "";
 }
 // The target shown in a block text: one short plain line, or a placeholder (never a fragment of the command's own text).
@@ -56,111 +53,66 @@ function blockText(v) {
   return t("irreversibleBlock", { what: v.what, target: shownTarget(v.target) });
 }
 /** The block of a shell call whose check failed: no error lets a shell call through. Never throws. */
-export const GUARD_FAILED = "open-adhd — the guard failed while checking this command, so it is blocked.";
+export const GUARD_FAILED = "jev-tripwire — the guard failed while checking this command, so it is blocked.";
 function failedShell(cwd, e) {
-  try { logEvent(scopeOf(cwd), { rule: "guard-error", message: String(e && e.message).slice(0, 200) }); } catch {}
+  logEvent(scopeOf(cwd), { rule: "guard-error", message: String(e && e.message).slice(0, 200) });
   try { return { block: blockText({ rule: "unknown", what: "a command the guard could not check" }) }; } catch { return { block: GUARD_FAILED }; }
 }
 
 /**
- * Counts a finished call in its session: the failure streak and the last commit. Rows are written in
- * any repo, and the loop warning is given in any repo (no init needed).
+ * Returns { block?: string } for one tool call. Never throws. The call is classified first, before any work that can
+ * fail: for a shell call (or a codemode/eval call that passes shell commands) any error blocks; only a pass of the
+ * checks lets it through. Any other call fails open. A call whose command cannot be read counts as a shell call.
  */
-export function recordToolResult({ tool = "", input = {}, error = "", cwd = process.cwd(), session = "" } = {}) {
-  try {
-    const scope = scopeOf(cwd, session);
-    const root = scope.root;
-    if (isOff(root)) return {};
-    const tName = String(tool);
-    const cmd = SHELL_TOOLS.test(tName) ? commandOf(input) : "";
-    const hasError = !!error && String(error).trim().length > 0;
-    const sigNow = cmd ? normalizeCommandSig(cmd) || tName : "";
-    if (cmd) {
-      settle(scope, ["loop"], (item) => item.key === sigNow ? (hasError ? "repeated" : "recovered") : "changed");
-      const act = hasError ? null : cmd.match(PULL_ACTION);
-      if (act) settle(scope, ["pull", "recall"], () => PULL_OUTCOME[act[2]] || "acted");
-    }
-
-    let loopWarn = "", fired = null;
-    updateSession(scope, (ses) => {
-      if (cmd && /\bgit\s+commit\b/.test(cmd) && !hasError) {
-        // Something was done in this session: the close-ask (thread.mjs askClose) waits for it.
-        ses.committedAt = ts();
-      }
-      if (cmd) {
-        const sig = normalizeCommandSig(cmd) || tName;
-        if (hasError) {
-          const prev = ses.failureStreak || { sig: "", count: 0 };
-          const count = prev.sig === sig ? prev.count + 1 : 1;
-          ses.failureStreak = { sig, count, lastAt: ts() };
-          if (count >= 3) {
-            loopWarn = t("failureLoopWarn", { sig, count });
-            fired = { rule: "tool-failure", tool: tName, sig, count };
-          } else logEvent(scope, { rule: "tool-failure", tool: tName, sig, count });
-        } else {
-          if (ses.failureStreak?.count) logEvent(scope, { rule: "tool-success", tool: tName, sig });
-          ses.failureStreak = { sig: "", count: 0, lastAt: ts() };
-        }
-      }
-    });
-    // The warned failure is a fired row (written after the session update, which fire() updates too).
-    if (fired) fire(scope, "loop", fired, fired.sig);
-    return loopWarn ? { warn: loopWarn } : {};
-  } catch {
-    return {};
-  }
-}
-
-/**
- * Returns { block?: string, warn?: string } for one tool call. Never throws. The call is classified first, before any
- * work that can fail: for a shell call any error blocks (only a pass of the checks lets it through); any other call
- * fails open. A call whose command cannot be read counts as a shell call.
- * Pass `blocksOnly: true` in PreToolUse so soft warnings are not consumed before PostToolUse.
- */
-export function evaluateToolCall({ tool = "", input = {}, cwd, blocksOnly = false, session = "" } = {}) {
+export function evaluateToolCall({ tool = "", input = {}, cwd, session = "" } = {}) {
   const deadline = Date.now() + CHECK_MS;
-  let tName, cmd;
+  const dir = cwd ?? process.cwd();
+  let tName, cmds;
   try {
     tName = String(tool);
-    cmd = shellCommand(tName, input);
+    cmds = CODE_TOOLS.test(tName) ? codeCommands(input) : [shellCommand(tName, input)].filter(Boolean);
   } catch (e) {
     return failedShell(cwd, e);
   }
-  if (cmd) {
+  if (cmds.length) {
     try {
-      return shellCall(tName, cmd, cwd ?? process.cwd(), blocksOnly, deadline, session);
+      // A command inside a codemode/eval script runs through the bash tool.
+      for (const cmd of cmds) {
+        const v = shellCall(CODE_TOOLS.test(tName) ? "bash" : tName, cmd, dir, deadline, session);
+        if (v.block) return v;
+      }
+      return {};
     } catch (e) {
       return failedShell(cwd, e);
     }
   }
   try {
-    return otherCall(tName, input, cwd ?? process.cwd(), blocksOnly, session);
+    return otherCall(tName, input, dir, session);
   } catch (e) {
-    try { logEvent(scopeOf(cwd), { rule: "guard-error", message: String(e && e.message).slice(0, 200) }); } catch {}
+    logEvent(scopeOf(cwd), { rule: "guard-error", message: String(e && e.message).slice(0, 200) });
     return {};
   }
 }
 
-/** A shell call: block, warn or {} (pass). Any error it throws blocks the call (evaluateToolCall). */
 /**
- * In the pre-tool check (blocksOnly) a call first settles the open blocks of its session, and a block it gets is a
- * fired row; elsewhere a block is a plain row. Records never change a verdict: fire, settle and logEvent never throw.
+ * A call first settles the open blocks of its session, and a block it gets is a fired row. Records never change a
+ * verdict: fire, settle and logEvent never throw.
  */
-function recorder(scope, blocksOnly, key, confirmed) {
-  if (blocksOnly) settle(scope, ["block"], (item) => item.key === key ? (confirmed ? "confirmed-rerun" : "retried") : "");
-  return (ev) => (blocksOnly ? fire(scope, "block", ev, key) : logEvent(scope, ev));
+function recorder(scope, key, confirmed) {
+  settle(scope, ["block"], (item) => item.key === key ? (confirmed ? "confirmed-rerun" : "retried") : "");
+  return (ev) => fire(scope, "block", ev, key);
 }
 
-function shellCall(tName, cmd, cwd, blocksOnly, deadline, session) {
+/** A shell call: block or {} (pass). Any error it throws blocks the call (evaluateToolCall). */
+function shellCall(tName, cmd, cwd, deadline, session) {
   const scope = scopeOf(cwd, session);
-  const root = scope.root;
-  if (isOff(root)) return {};
-  const record = recorder(scope, blocksOnly, hash(cmd.replace(CONFIRM_MARK, "").trim()), CONFIRM_MARK.test(cmd));
+  if (isOff(cwd)) return {};
+  const record = recorder(scope, hash(cmd.replace(CONFIRM_MARK, "").trim()), CONFIRM_MARK.test(cmd));
   const host = /^powershell$/i.test(tName) ? "powershell" : /^bash$/i.test(tName) ? "bash" : "";
   // One reading of the command, made when first needed; a reader error is thrown to the check that asked for it.
   let lx;
   const read = () => (lx ??= lex(cmd));
-  const verdict = shellBlock(cmd, cwd, root, host, read);
+  const verdict = shellBlock(cmd, scope, host, read);
   if (verdict) {
     const rule = verdict.rule === "unknown" ? "irreversible" : verdict.rule;
     record(rule === "killswitch" ? { rule, tool: tName } : rule === "forbidden-delete" ? { rule, target: verdict.target } : { rule, what: verdict.what });
@@ -168,7 +120,7 @@ function shellCall(tName, cmd, cwd, blocksOnly, deadline, session) {
   }
   // Until a command is known not to be heavy, an error blocks it, as the original check could have.
   try {
-    const legacyHeavy = segments(cmd).parts.some((seg) => !READ_ONLY_HEAD.test(seg) && LEGACY_HEAVY.some((re) => re.test(seg))) && !/\bopen-?adhd(\.mjs)?["']?\s+heavy\s+run\b/.test(cmd);
+    const legacyHeavy = segments(cmd).parts.some((seg) => !READ_ONLY_HEAD.test(seg) && LEGACY_HEAVY.some((re) => re.test(seg))) && !/\b(jev-tripwire|tripwire\.mjs)["']?\s+heavy\s+run\b/.test(cmd);
     // The original forms keep the original check (lock or process list); forms only the new reader sees block only on the lock.
     if (legacyHeavy || (host !== "powershell" && commandWords(cmd, read()).some((words) => isHeavyCommand(words)))) {
       const live = legacyHeavy ? runningHeavy(process.pid, deadline) : lockedHeavy(deadline);
@@ -177,51 +129,27 @@ function shellCall(tName, cmd, cwd, blocksOnly, deadline, session) {
         if (live.lockUnreadable) return { block: t("heavyLockBlock", { path: heavyLockDir() }) };
         return { block: live.unavailable ? t("heavyScanBlock") : t("heavyBlock", { pid: live.pid, cmd: String(live.cmd).slice(0, 80) }) };
       }
-      if (!blocksOnly && root && !warnedRecently(scope, "heavy")) return { warn: t("heavyWarn") };
     }
   } catch (e) {
-    try { logEvent(scope, { rule: "guard-error", message: String(e && e.message).slice(0, 200) }); } catch {}
+    logEvent(scope, { rule: "guard-error", message: String(e && e.message).slice(0, 200) });
     return { block: t("heavyScanBlock") };
-  }
-  // An install naming an idea dropped in this repo says so, in any repo (once per session and idea).
-  const recall = !blocksOnly && INSTALL_CMD.test(cmd) ? recallDropped(scope, cmd, "install") : null;
-  if (recall) return { warn: recall.model };
-  if (!blocksOnly && INSTALL_CMD.test(cmd) && root && !warnedRecently(scope, "install:" + cmd.slice(0, 60))) {
-    fire(scope, "pull", { rule: "install-pull" });
-    return { warn: t("installWarn", { now: nowThing(scope) || t("none") }) };
   }
   return {};
 }
 
-/** A write, patch or other call: block (kill switch), warn or {}. Errors fail open (evaluateToolCall). */
-function otherCall(tName, input, cwd, blocksOnly, session) {
-  const scope = scopeOf(cwd, session);
-  const root = scope.root;
-  if (isOff(root)) return {};
+/** A write, patch or other call: blocked only when it writes the kill switch. Errors fail open (evaluateToolCall). */
+function otherCall(tName, input, cwd, session) {
+  if (isOff(cwd)) return {};
   const targets = writeTargets(tName, input);
   if (!targets.length) return {};
-  const record = recorder(scope, blocksOnly, hash(tName + "\0" + targets.map((w) => path.resolve(cwd, expandHome(w.path))).join("\0")), false);
+  const scope = scopeOf(cwd, session);
+  const record = recorder(scope, hash(tName + "\0" + targets.map((w) => path.resolve(cwd, expandHome(w.path))).join("\0")), false);
   for (const w of targets) {
     const abs = path.resolve(cwd, expandHome(w.path));
-    if (/(^|\/)\.openadhd\/off$/.test(abs) || abs === path.join(os.homedir(), ".openadhd", "off")) {
+    if (/(^|\/)\.jev-tripwire\/off$/.test(abs) || abs === path.join(os.homedir(), ".jev-tripwire", "off")) {
       record({ rule: "killswitch", tool: tName });
       return { block: t("killSwitchBlock") };
     }
-  }
-  if (!root || blocksOnly) return {};
-  const s = load(root);
-  const active = s.bets.filter((b) => b.status === "active");
-  const outside = [];
-  for (const w of targets) {
-    const abs = path.resolve(cwd, expandHome(w.path));
-    const rel = path.relative(root, abs);
-    if (rel.startsWith("..") || ALWAYS_OK.test(rel)) continue;
-    if (insideBets(rel, active) === false) outside.push(rel);
-  }
-  const fresh = outside.filter((rel) => !warnedRecently(scope, "scope:" + rel));
-  if (fresh.length) {
-    logEvent(scope, { rule: "scope-warn", paths: fresh });
-    return { warn: t("scopeWarn", { paths: fresh.slice(0, 3).join(", "), bets: active.map((b) => b.id).join(", ") }) };
   }
   return {};
 }

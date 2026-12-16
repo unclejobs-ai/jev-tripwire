@@ -1,4 +1,4 @@
-// open-adhd core · one heavy job per machine: detection, lock, and the queueing `heavy run` wrapper.
+// jev-tripwire core · one heavy job per machine: detection, lock, and the queueing `heavy run` wrapper.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -78,7 +78,7 @@ export function isHeavyCommand(args) {
   return false;
 }
 
-export function heavyLockDir() { return path.join(os.homedir(), ".openadhd", "heavy.lock.d"); }
+export function heavyLockDir() { return path.join(os.homedir(), ".jev-tripwire", "heavy.lock.d"); }
 const FORMAT = 2; // owner records written with a fixed ps locale and time zone
 // A start time as ps prints it in that locale ("Mon Dec  7 07:22:50 2026"); nothing else is compared.
 const START = /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) ( [1-9]|[12]\d|3[01]) ([01]\d|2[0-3]):[0-5]\d:[0-5]\d \d{4}$/;
@@ -155,7 +155,7 @@ function ownedEntries(dir, entries, generations) {
   return entries.every((name) => {
     const st = lstat(path.join(dir, name));
     if (generations && GENERATION.test(name)) return !!st?.isDirectory();
-    // A leftover .owner.tmp cannot be told apart from a file open-adhd did not write: it holds the lock.
+    // A leftover .owner.tmp cannot be told apart from a file jev-tripwire did not write: it holds the lock.
     return name === OWNER && !!st?.isFile();
   });
 }
@@ -176,7 +176,7 @@ function validOwner(info) {
 }
 /**
  * The lock as found: null when there is none, UNREADABLE when anything in it is not what heavyRun writes, else
- * { generation, location, info, entries }. ~/.openadhd and the lock must be real directories: a link is never followed.
+ * { generation, location, info, entries }. ~/.jev-tripwire and the lock must be real directories: a link is never followed.
  */
 function inspect(dir) {
   for (const p of [path.dirname(dir), dir]) {
@@ -241,7 +241,7 @@ export function runningHeavy(selfPid = process.pid, deadline) {
   for (const l of ps.split("\n")) {
     const m = l.trim().match(/^(\d+)\s+(\d+)\s+(.*)$/);
     if (!m || Number(m[1]) === selfPid || Number(m[2]) === selfPid) continue;
-    if (/openadhd(\.mjs)?\s+(hook|check)/.test(m[3])) continue;
+    if (/(jev-tripwire|tripwire\.mjs)\s+hook/.test(m[3])) continue;
     if (LEGACY_HEAVY.some((re) => re.test(m[3]))) return { pid: Number(m[1]), cmd: m[3].slice(0, 120), at: "running" };
   }
   return null;

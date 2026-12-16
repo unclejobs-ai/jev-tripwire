@@ -1,81 +1,13 @@
 {
-  "description": "open-adhd: the session's thread from its first request, compass at start and on change, guards on irreversible and heavy commands, scope warnings, and once per thread at a turn end after a commit, a question to close it.",
+  "description": "jev-tripwire: blocks irreversible and heavy commands before they run (PreToolUse).",
   "hooks": {
-    "SessionStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/core/openadhd.mjs\" hook SessionStart",
-            "timeout": 5
-          }
-        ]
-      }
-    ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/core/openadhd.mjs\" hook UserPromptSubmit",
-            "timeout": 5
-          }
-        ]
-      }
-    ],
     "PreToolUse": [
       {
         "matcher": "Bash|PowerShell|Monitor|Write|Edit|NotebookEdit",
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/core/openadhd.mjs\" hook PreToolUse",
-            "timeout": 5
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "Write|Edit|NotebookEdit|Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/core/openadhd.mjs\" hook PostToolUse",
-            "timeout": 5
-          }
-        ]
-      }
-    ],
-    "PostToolUseFailure": [
-      {
-        "matcher": "Write|Edit|NotebookEdit|Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/core/openadhd.mjs\" hook PostToolUseFailure",
-            "timeout": 5
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/core/openadhd.mjs\" hook Stop",
-            "timeout": 10
-          }
-        ]
-      }
-    ],
-    "SessionEnd": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/core/openadhd.mjs\" hook SessionEnd",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/core/tripwire.mjs\" hook PreToolUse",
             "timeout": 5
           }
         ]

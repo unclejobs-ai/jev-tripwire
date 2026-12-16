@@ -1,38 +1,12 @@
 {
-  "open-adhd": {
-    "SessionStart": [
-      {
-        "type": "command",
-        "command": "node \"__OPENADHD_ROOT__/core/openadhd.mjs\" hook --format agy SessionStart",
-        "timeout": 5
-      }
-    ],
-    "PreInvocation": [
-      {
-        "type": "command",
-        "command": "node \"__OPENADHD_ROOT__/core/openadhd.mjs\" hook --format agy PreInvocation",
-        "timeout": 5
-      }
-    ],
+  "jev-tripwire": {
     "PreToolUse": [
       {
         "matcher": "run_command|write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content",
         "hooks": [
           {
             "type": "command",
-            "command": "node \"__OPENADHD_ROOT__/core/openadhd.mjs\" hook --format agy PreToolUse",
-            "timeout": 5
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "run_command|write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"__OPENADHD_ROOT__/core/openadhd.mjs\" hook --format agy PostToolUse",
+            "command": "node \"__JEV_TRIPWIRE_ROOT__/core/tripwire.mjs\" hook --format agy PreToolUse",
             "timeout": 5
           }
         ]

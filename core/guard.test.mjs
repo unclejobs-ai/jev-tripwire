@@ -24,22 +24,21 @@ fs.writeFileSync(path.join(BIN, "ps"), [
   "",
 ].join("\n"), { mode: 0o700 });
 process.env.PATH = BIN + path.delimiter + process.env.PATH;
-process.env.OPENADHD_LANG = "en";
+process.env.JEV_TRIPWIRE_LANG = "en";
 
-const k = await import("./openadhd.mjs");
+const k = await import("./tripwire.mjs");
 const { legacyCheck, detect, switchMentionOnly } = await import("./guard.mjs");
 const { lex } = await import("./shell.mjs");
 const cases = JSON.parse(fs.readFileSync(new URL("./guard-cases.json", import.meta.url), "utf8"));
 const switchCases = JSON.parse(fs.readFileSync(new URL("./switch-cases.json", import.meta.url), "utf8"));
 
 function repo() {
-  const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "open-adhd-")));
+  const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "jev-tripwire-")));
   execFileSync("git", ["init", "-q", d]);
-  k.init(d, { name: "demo" });
   return d;
 }
 const d = repo();
-const bash = (command, cwd = d) => k.evaluateToolCall({ tool: "Bash", input: { command }, cwd, blocksOnly: true });
+const bash = (command, cwd = d) => k.evaluateToolCall({ tool: "Bash", input: { command }, cwd });
 function setEnv(t, key, value) {
   const prev = process.env[key];
   if (value === undefined) delete process.env[key]; else process.env[key] = value;
@@ -55,7 +54,7 @@ const oldRecord = (fields) => JSON.stringify({ start: "Sat Dec  6 18:00:00 2026"
 
 test("HOME is a throwaway directory", () => {
   assert.equal(os.homedir(), HOME);
-  assert.ok(!HOME.startsWith(path.join(os.userInfo().homedir, ".openadhd")));
+  assert.ok(!HOME.startsWith(path.join(os.userInfo().homedir, ".jev-tripwire")));
 });
 
 test("every bypass found in the hunt is blocked", () => {
@@ -97,12 +96,12 @@ test("newline escapes, git search values, bash shifts, backup names, sudo help a
 test("fifth review round: the same reading holds for nearby spellings", () => {
   for (const command of [
     "printf 'x\\n' | sh -n", "echo -e 'ls\\tx' | sh", "git log -S '--output' -1", "git log --author '--output=x' -1",
-    "zsh -c '(( (1 << 2) == 4 )) && echo ok'", "printf '%s' ok > ./.openadhd/./off.bak", "echo x > ~/.openadhd/offline",
+    "zsh -c '(( (1 << 2) == 4 )) && echo ok'", "printf '%s' ok > ./.jev-tripwire/./off.bak", "echo x > ~/.jev-tripwire/offline",
     "perl -le'print 1'", "python3 -Bc'print(1)'", "perl -V", "ruby -e'puts 1' file.rb",
   ]) assert.deepEqual(bash(command), {}, command);
   for (const command of [
     "printf '\\x72m -rf ~' | sh", "printf '\\162m -rf ~' | bash", "echo -e '\\u0072m -rf ~' | sh", "printf 'rm -rf ~\\n' | sh",
-    "git log --grep x --output .openadhd/off", "sh -c '(( 1 << 2 ))'", "(( 1 << 2 ))", "echo x > .openadhd/./off", "echo x > .openadhd/off/",
+    "git log --grep x --output .jev-tripwire/off", "sh -c '(( 1 << 2 ))'", "(( 1 << 2 ))", "echo x > .jev-tripwire/./off", "echo x > .jev-tripwire/off/",
     "sudo -h ls", "python3 -c'import os; os.system(\"rm -rf ~\")'", "perl -e'system(\"rm -rf ~\")'",
     "echo 'system(\"rm -rf ~\")' | perl -MFile::Temp", "echo 'import os; os.system(\"rm -rf ~\")' | python3 - -cx",
     "zsh -n -o EXEC -c 'rm -rf ~'", "zsh -n +o No_Exec -c 'rm -rf ~'", "bash -n -eo pipefail +o noexec -c 'rm -rf ~'",
@@ -125,14 +124,14 @@ test("literal-only python prints and program arguments from the sixth review rou
 test("sixth review round: the same reading holds for nearby spellings", () => {
   for (const command of [
     "python3 -c 'print(\"rm -rf ~\", \"x\"); print(\"git reset --hard\")'", "python3 cli.py -c'rm -r cache'", "python3 -m pytest -c 'rm -rf x'",
-    "git log -1 --grep '--output'", "git log -S '--output' -1", "git log --grep '--output=.openadhd/./off'", "sudo -h", "zsh -n -o noexec -c 'rm -rf ~'", "zsh -n --no-exec -c 'rm -rf ~'",
+    "git log -1 --grep '--output'", "git log -S '--output' -1", "git log --grep '--output=.jev-tripwire/./off'", "sudo -h", "zsh -n -o noexec -c 'rm -rf ~'", "zsh -n --no-exec -c 'rm -rf ~'",
     "bash -c 'eval \"(( 1 << 2 ))\"'", "time ! printf 'ok\\n' | sh",
   ]) assert.deepEqual(bash(command), {}, command);
   for (const command of [
     "python3 -c 'print(\"rm -rf ~\")' | sh", "python3 -c 'print(\"x\"); import os; os.system(\"rm -rf ~\")'",
     "python3 -c 'print(\"x\") or exec(\"rm -rf\")'", "python3 -W ignore -c 'import os; os.system(\"rm -rf ~\")'",
     "ruby -e 'p 1' -e 'system(\"rm -rf ~\")'", "echo x | ruby -F -e'system(\"rm -rf ~\")'", "perl -I lib -e 'system(\"rm -rf ~\")'",
-    "git log -S x --output .openadhd/./off", "git shortlog --committer --output .openadhd/./off",
+    "git log -S x --output .jev-tripwire/./off", "git shortlog --committer --output .jev-tripwire/./off",
     "zsh -O -c 'rm -rf ~'", "find . -exec sudo -h \\;", "nohup printf '\\x72m -rf ~' | sh",
     "bash -c 'sh -c \"(( 1 << 2 ))\"'", "bash -c 'script -c \"(( 1 << 2 ))\"'",
   ]) assert.ok(bash(command).block, command);
@@ -155,8 +154,8 @@ test("seventh review round: the same reading holds for nearby spellings", () => 
   for (const command of [
     "ruby --crash-report x -e 'system(\"rm -r ~\")'", "ruby -Kue 'system(\"rm -r ~\")'", "perl -dte 'system(\"rm -r ~\")'",
     "perl -0x1fpE 'system(\"rm -r ~\")'", "zsh -n --e-x-e-c -c 'rm -rf ~'", "zsh -n -oe-x-e-c -c 'rm -rf ~'",
-    "git revert --output=.openadhd/./off HEAD", "git archive --output=.openadhd/./off HEAD", "git lg --output .openadhd/./off",
-    "git log -S '--output' --output .openadhd/./off", "git log --output", "xargs watch sudo -h", "printf 'a\\n' | xargs ssh host sudo -h",
+    "git revert --output=.jev-tripwire/./off HEAD", "git archive --output=.jev-tripwire/./off HEAD", "git lg --output .jev-tripwire/./off",
+    "git log -S '--output' --output .jev-tripwire/./off", "git log --output", "xargs watch sudo -h", "printf 'a\\n' | xargs ssh host sudo -h",
   ]) assert.ok(bash(command).block, command);
 });
 
@@ -181,8 +180,8 @@ test("eighth review round: the same reading holds for nearby spellings", () => {
     "perl -ne 'print if /(?{ system \"rm -rf ~\" })/'", "perl -e 'print \"@{[ system q(rm -rf ~) ]}\"'",
     "ruby -e 'puts \"#{system %q(rm -rf ~)}\"'", "perl -e 'print \"rm -rf ~\"' | sh", "ruby -e 'puts \"x\"; system(\"rm -rf ~\")'",
     "perl -e 'print `rm -rf ~`'", "perl -e 'print qx(rm -rf ~)'", "ruby -e 'puts \"rm -rf\" if system(\"rm -rf ~\")'",
-    "git log --grep -- --output=.openadhd/./off",
-    "git grep --output .openadhd/./off", "git branch --output=.openadhd/./off", "git shortlog --committer --output .openadhd/./off",
+    "git log --grep -- --output=.jev-tripwire/./off",
+    "git grep --output .jev-tripwire/./off", "git branch --output=.jev-tripwire/./off", "git shortlog --committer --output .jev-tripwire/./off",
     "zsh -n -9oexec -c 'rm -rf ~'", "zsh -n +9onoexec -c 'rm -rf ~'", "zsh -n -0 -o exec -c 'rm -rf ~'", "zsh -n -1 +n -c 'rm -rf ~'",
   ]) assert.ok(bash(command).block, command);
 });
@@ -211,10 +210,10 @@ test("kill switch: a command that only names it as text passes; one that sets, c
   for (const command of switchCases.writesBlock) {
     assert.ok(legacyCheck(command, d, d), `the old text check blocked it: ${command}`);
     assert.ok(bash(command).block, command);
-    assert.ok(k.evaluateToolCall({ tool: "PowerShell", input: { command }, cwd: d, blocksOnly: true }).block, `PowerShell: ${command}`);
+    assert.ok(k.evaluateToolCall({ tool: "PowerShell", input: { command }, cwd: d }).block, `PowerShell: ${command}`);
   }
   // PowerShell has no bash reading, so any text naming the switch still blocks there.
-  for (const command of switchCases.mentionsPass) assert.ok(k.evaluateToolCall({ tool: "PowerShell", input: { command }, cwd: d, blocksOnly: true }).block, `PowerShell: ${command}`);
+  for (const command of switchCases.mentionsPass) assert.ok(k.evaluateToolCall({ tool: "PowerShell", input: { command }, cwd: d }).block, `PowerShell: ${command}`);
 });
 
 test("a block of the original check always stands, except a kill-switch name used only as text", () => {
@@ -224,7 +223,7 @@ test("a block of the original check always stands, except a kill-switch name use
   // quoted text that a printing command holds (destructiveTextOnly; mustPassQuoteOnly).
   // Papercut #662: for bash, a target with escaped spaces is read as the words the shell reads (the text reading
   // split it at the backslash). Confirmed app bundles need a folder and are covered in their own test below.
-  const literalOnly = ["rm -rf build\\ dir # open-adhd:confirmed \"build dir\"", "rm -rf build\\ dir/x # open-adhd:confirmed 'build dir/x'"];
+  const literalOnly = ["rm -rf build\\ dir # jev-tripwire:confirmed \"build dir\"", "rm -rf build\\ dir/x # jev-tripwire:confirmed 'build dir/x'"];
   for (const command of literalOnly) assert.ok(legacyCheck(command, d, d) && !legacyCheck(command, d, d, () => lex(command)) && !bash(command).block, command);
   for (const command of [...Object.values(cases).flat(), ...switchCases.writesBlock, ...literalOnly]) {
     const v = legacyCheck(command, d, d);
@@ -240,7 +239,7 @@ test("a command the shell cannot read is blocked", () => {
 });
 
 test("PowerShell gets the original check only, and an unknown host is not refused for PowerShell escapes", () => {
-  const call = (tool, command) => k.evaluateToolCall({ tool, input: { command }, cwd: d, blocksOnly: true });
+  const call = (tool, command) => k.evaluateToolCall({ tool, input: { command }, cwd: d });
   for (const command of ['Write-Output "one`tTwo"', "Get-ChildItem -Path . `\n  -Recurse", 'Write-Output "cost `$5"']) {
     assert.deepEqual(call("PowerShell", command), {}, command);
     assert.deepEqual(call("run_command", command), {}, command);
@@ -260,23 +259,23 @@ test("literal python stdin prints, git searches after --no- flags and literal or
   for (const command of ["python3 - <<'PY' | bash\nprint(\"rm -rf ~\")\nPY", "python3 - <<'PY'\nimport os; print(\"rm -rf x\")\nPY"]) {
     assert.ok(bash(command).block, command);
   }
-  for (const command of ["find . -name x -fprint .openadhd//off", "find . -fprintf ./.openadhd/./off %p", "find . -fls x/../.openadhd/off",
-    "git archive -o .openadhd/./off HEAD", "git archive -vo.openadhd//off HEAD", "git archive --output .openadhd//off HEAD"]) {
+  for (const command of ["find . -name x -fprint .jev-tripwire//off", "find . -fprintf ./.jev-tripwire/./off %p", "find . -fls x/../.jev-tripwire/off",
+    "git archive -o .jev-tripwire/./off HEAD", "git archive -vo.jev-tripwire//off HEAD", "git archive --output .jev-tripwire//off HEAD"]) {
     assert.match(bash(command).block, /kill switch/, command);
   }
 });
 
 test("env -C and sudo -D move the directory a delete runs in", () => {
-  for (const command of ["env -C core rm -rf build # open-adhd:confirmed build", "sudo --chdir=core rm -rf build # open-adhd:confirmed build"]) {
+  for (const command of ["env -C core rm -rf build # jev-tripwire:confirmed build", "sudo --chdir=core rm -rf build # jev-tripwire:confirmed build"]) {
     assert.deepEqual(bash(command), {}, command);
   }
-  for (const command of ["env --chdir=/ rm -rf build # open-adhd:confirmed build", "sudo -D.. rm -rf build # open-adhd:confirmed build"]) {
+  for (const command of ["env --chdir=/ rm -rf build # jev-tripwire:confirmed build", "sudo -D.. rm -rf build # jev-tripwire:confirmed build"]) {
     assert.match(bash(command).block, /forbidden target/, command);
   }
 });
 
 test("chained cd and long argument lists are read in bounded work", () => {
-  const chain = (n) => Array.from({ length: n }, (_, i) => "cd d" + i).join(" && ") + " && rm -rf build # open-adhd:confirmed build";
+  const chain = (n) => Array.from({ length: n }, (_, i) => "cd d" + i).join(" && ") + " && rm -rf build # jev-tripwire:confirmed build";
   // Every cd may fail, so the possible directories double: 5 cds give 32, which are read; past 32 they are unknown
   // and a relative delete blocks.
   assert.deepEqual(bash(chain(5)), {});
@@ -286,13 +285,13 @@ test("chained cd and long argument lists are read in bounded work", () => {
   // option words read by wrappers (each word once, however many unknown long options branch).
   let stats = work(chain(30));
   assert.ok(stats.dirs <= 33 && stats.lookups <= 80, JSON.stringify(stats));
-  stats = work("cd a && ".repeat(20) + "rm -rf build # open-adhd:confirmed build");
+  stats = work("cd a && ".repeat(20) + "rm -rf build # jev-tripwire:confirmed build");
   assert.ok(stats.dirs <= 21 && stats.lookups <= 64, JSON.stringify(stats));
   stats = work("env " + "--ignore-environment ".repeat(3000) + "printf hi");
   assert.ok(stats.optionWords <= 3002, JSON.stringify(stats));
   stats = work("sudo " + "--x y ".repeat(1000) + "ls");
   assert.ok(stats.optionWords <= 2 * 2002, JSON.stringify(stats));
-  assert.deepEqual(bash("cd d0 && cd d1 && rm -rf build # open-adhd:confirmed build"), {});
+  assert.deepEqual(bash("cd d0 && cd d1 && rm -rf build # jev-tripwire:confirmed build"), {});
   // A loose warmed latency smoke check only.
   const bulk = "git ls-files -- " + Array.from({ length: 35000 }, (_, i) => "core/f" + i + ".mjs").join(" ");
   bash(bulk);
@@ -303,15 +302,15 @@ test("chained cd and long argument lists are read in bounded work", () => {
 
 test("ninth review round: the same reading holds for nearby spellings", () => {
   for (const command of [
-    "git log --oneline --grep --output .openadhd/./off", "git log --fixed-strings --grep '--output=.openadhd/./off'",
-    "git shortlog -sn --grep '--output='", "git grep -nF -e '--output=.openadhd/./off'",
-    "git tag -l --format '--output=.openadhd/./off'", "git log --oneline --output -- core",
+    "git log --oneline --grep --output .jev-tripwire/./off", "git log --fixed-strings --grep '--output=.jev-tripwire/./off'",
+    "git shortlog -sn --grep '--output='", "git grep -nF -e '--output=.jev-tripwire/./off'",
+    "git tag -l --format '--output=.jev-tripwire/./off'", "git log --oneline --output -- core",
     "git archive -v --output -- --output out.tar HEAD", "printf C | xargs -I{} env -S 'LC_ALL={} sudo -h'",
   ]) assert.deepEqual(bash(command), {}, command);
   for (const command of [
-    "git log -n -S --output=.openadhd/./off", "git log --exclude --grep -- --output=.openadhd/./off",
-    "git log --since --output -- --output=.openadhd/./off", "git log --oneline --output -- --output=.openadhd/./off",
-    "git grep -f --output=.openadhd/./off", "git tag -m --format --output=.openadhd/./off",
+    "git log -n -S --output=.jev-tripwire/./off", "git log --exclude --grep -- --output=.jev-tripwire/./off",
+    "git log --since --output -- --output=.jev-tripwire/./off", "git log --oneline --output -- --output=.jev-tripwire/./off",
+    "git grep -f --output=.jev-tripwire/./off", "git tag -m --format --output=.jev-tripwire/./off",
     "echo a | xargs -I{} xargs -I% sudo -h", "parallel watch xargs -I{} sudo -h ::: host",
     "echo host | xargs env -S 'watch xargs -I{} sudo -h'",
   ]) assert.ok(bash(command).block, command);
@@ -326,26 +325,26 @@ test("git options: exact names, value binding by prefix, valid short bundles onl
   ]) assert.deepEqual(bash(command), {}, command);
   for (const command of [
     "git branch -D topic", "git branch -fD topic", "git push --push-o x --forc origin main", "git push --exe x origin main",
-    "git clean --excl x -n", "git log --output ./.openadhd/./off -n 1", "git log --outp=.openadhd/../.openadhd/off",
-    "git diff --output= > out.txt", "echo x > ./.openadhd/./off", "echo x >> .openadhd//off",
+    "git clean --excl x -n", "git log --output ./.jev-tripwire/./off -n 1", "git log --outp=.jev-tripwire/../.jev-tripwire/off",
+    "git diff --output= > out.txt", "echo x > ./.jev-tripwire/./off", "echo x >> .jev-tripwire//off",
   ]) assert.ok(bash(command).block, command);
 });
 
 test("a path through a symlink and .. is checked where the kernel goes", () => {
-  const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "open-adhd-outside-")));
+  const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "jev-tripwire-outside-")));
   fs.mkdirSync(path.join(outside, "nested"));
   fs.mkdirSync(path.join(outside, "sentinel"));
   fs.mkdirSync(path.join(d, "sentinel"), { recursive: true });
   fs.mkdirSync(path.join(d, "real"), { recursive: true });
   fs.symlinkSync(path.join(outside, "nested"), path.join(d, "hop"));
   try {
-    assert.match(bash("rm -rf hop/../sentinel # open-adhd:confirmed hop/../sentinel").block, /forbidden target/);
-    assert.match(bash("cd -P hop/.. && rm -rf sentinel # open-adhd:confirmed sentinel").block, /forbidden target/);
-    assert.match(bash("cd hop && rm -rf ../sentinel # open-adhd:confirmed ../sentinel").block, /forbidden target/);
-    assert.match(bash("git -C hop/.. reset --hard # open-adhd:confirmed x").block, /forbidden target/);
-    assert.deepEqual(bash("rm -rf real/../sentinel # open-adhd:confirmed real/../sentinel"), {});
+    assert.match(bash("rm -rf hop/../sentinel # jev-tripwire:confirmed hop/../sentinel").block, /forbidden target/);
+    assert.match(bash("cd -P hop/.. && rm -rf sentinel # jev-tripwire:confirmed sentinel").block, /forbidden target/);
+    assert.match(bash("cd hop && rm -rf ../sentinel # jev-tripwire:confirmed ../sentinel").block, /forbidden target/);
+    assert.match(bash("git -C hop/.. reset --hard # jev-tripwire:confirmed x").block, /forbidden target/);
+    assert.deepEqual(bash("rm -rf real/../sentinel # jev-tripwire:confirmed real/../sentinel"), {});
     // A cd may fail, so ../sentinel may also be read from the project root.
-    assert.match(bash("cd real && rm -rf ../sentinel # open-adhd:confirmed ../sentinel").block, /forbidden target/);
+    assert.match(bash("cd real && rm -rf ../sentinel # jev-tripwire:confirmed ../sentinel").block, /forbidden target/);
   } finally {
     fs.unlinkSync(path.join(d, "hop"));
   }
@@ -364,36 +363,36 @@ test("an absolute or ~ path through a symlink and .. is checked where the kernel
   const rel = "~/" + path.basename(r);
   const run = (command) => bash(command, r);
   for (const p of [r + "/hop/../sentinel", rel + "/hop/../sentinel"]) {
-    assert.match(run(`rm -rf ${p} # open-adhd:confirmed ${p}`).block, /forbidden target/, p);
+    assert.match(run(`rm -rf ${p} # jev-tripwire:confirmed ${p}`).block, /forbidden target/, p);
   }
-  assert.match(run(`cd -P ${rel}/hop/.. && rm -rf sentinel # open-adhd:confirmed sentinel`).block, /forbidden target/);
-  assert.match(run(`cd ${r}/hop/.. && rm -rf sentinel # open-adhd:confirmed sentinel`).block, /forbidden target/);
-  assert.match(run(`git -C ${rel}/hop/.. reset --hard # open-adhd:confirmed x`).block, /forbidden target/);
+  assert.match(run(`cd -P ${rel}/hop/.. && rm -rf sentinel # jev-tripwire:confirmed sentinel`).block, /forbidden target/);
+  assert.match(run(`cd ${r}/hop/.. && rm -rf sentinel # jev-tripwire:confirmed sentinel`).block, /forbidden target/);
+  assert.match(run(`git -C ${rel}/hop/.. reset --hard # jev-tripwire:confirmed x`).block, /forbidden target/);
   for (const p of [r + "/real/../sentinel", rel + "/real/../sentinel"]) {
-    assert.deepEqual(run(`rm -rf ${p} # open-adhd:confirmed ${p}`), {}, p);
+    assert.deepEqual(run(`rm -rf ${p} # jev-tripwire:confirmed ${p}`), {}, p);
   }
 });
 
 test("unclear wrapper, interpreter, find and shell options block instead of guessing", () => {
   for (const command of [
-    "sudo -hhost git -C . reset --hard", "sudo -h host ls", "sudo -Ah ls", "find -f. -print", "find -f ~ -- -delete", "find -Q -delete # open-adhd:confirmed .",
+    "sudo -hhost git -C . reset --hard", "sudo -h host ls", "sudo -Ah ls", "find -f. -print", "find -f ~ -- -delete", "find -Q -delete # jev-tripwire:confirmed .",
     "echo \"require('child_process').execSync('rm -rf ~')\" | node --some-new-flag app.js", "node", "python3 -", "bash -n -c 'set +n; rm -rf ~'", "bash -n +n -c 'echo hi'",
     "(( 1 << 2 ))", "time printf '\\x72m -rf ~' | bash", "coproc job { rm -rf ~; }",
     "command echo -e '\\x72m -rf ~' | sh",
     // GNU primaries BSD find reads as `-f <path>`, and start paths read from a file: a delete over them is unclear.
-    "find -false -delete # open-adhd:confirmed .", "find -files0-from paths.nul -delete # open-adhd:confirmed .", "find -fstype x ~ -delete # open-adhd:confirmed .",
+    "find -false -delete # jev-tripwire:confirmed .", "find -files0-from paths.nul -delete # jev-tripwire:confirmed .", "find -fstype x ~ -delete # jev-tripwire:confirmed .",
   ]) assert.ok(bash(command).block, command);
   for (const command of [
     "sudo -u root ls", "find -f . -print", "ssh host 'python3 -' < job.py", "sudo -hhost ls", "sudo -udeploy ls", "node --no-warnings app.js", "node --some-new-flag app.js",
-    "find -name '*.log' -delete # open-adhd:confirmed .", "node --test", "node --experimental-strip-types x.ts", "node --version",
+    "find -name '*.log' -delete # jev-tripwire:confirmed .", "node --test", "node --experimental-strip-types x.ts", "node --version",
     "python3 -V", "python3 -m pytest -q", "python3 script.py", "python3 < script.py", "echo 'print(1)' | python3",
     "node --test-reporter spec --test", "bash -n script.sh", "bash -n -c 'rm -rf ~'", "(( n += 1 ))", "time (( n += 1 ))",
-    "echo ls | sh", "printf '%s\\n' ls | sh", "sudo -h", "true; : ok", "[ -f x ] && echo yes", "find . -name '*.log' -delete # open-adhd:confirmed .",
+    "echo ls | sh", "printf '%s\\n' ls | sh", "sudo -h", "true; : ok", "[ -f x ] && echo yes", "find . -name '*.log' -delete # jev-tripwire:confirmed .",
     "find -files0-from paths.nul -maxdepth 0 -print", "find -false -print", "find -fstype nfs -print", "find -fls out.txt -name x",
     "find -fprintf report.txt '%p\\n'", "find -fprint0 list.bin -name x",
   ]) assert.deepEqual(bash(command), {}, command);
   // The file -fprintf writes is still checked, and a delete led by it is still unclear.
-  for (const command of [`find -fprintf ${".openadhd/" + "off"} '%p'`, "find -fprintf x '%p' -delete # open-adhd:confirmed ."]) assert.ok(bash(command).block, command);
+  for (const command of [`find -fprintf ${".jev-tripwire/" + "off"} '%p'`, "find -fprintf x '%p' -delete # jev-tripwire:confirmed ."]) assert.ok(bash(command).block, command);
 });
 
 test("env -S splits only its own string; the words after it stay whole", () => {
@@ -414,7 +413,7 @@ test("a command that writes or runs the text it names is blocked", () => {
     'git log --grep="DROP TABLE" --output q.sql', 'git log --grep="DROP TABLE" --output=q.sql', 'rg --pager less "DROP TABLE" .',
     'echo "DROP TABLE x" 2> q.sql', 'echo "DROP TABLE x" &> q.sql', 'echo "DROP TABLE x" <> q.sql',
     'find . -name "*.sql" -exec grep -l "DROP TABLE" {} + -fprint out', 'git stash list | grep "drop table"',
-    "gh release download v1 --output .openadhd/" + "off",
+    "gh release download v1 --output .jev-tripwire/" + "off",
   ]) assert.ok(bash(command).block, command);
 });
 
@@ -436,37 +435,37 @@ test("a glob command word is matched in linear time", () => {
 test("confirmation markers apply to their own line and their own command", () => {
   const pass = (c) => assert.deepEqual(bash(c), {}, c);
   const block = (c, re) => { const v = bash(c).block; assert.ok(v, c); if (re) assert.match(v, re, c); };
-  pass("rm -rf build # open-adhd:confirmed build");
-  pass("ls\nrm -rf build # open-adhd:confirmed build");
+  pass("rm -rf build # jev-tripwire:confirmed build");
+  pass("ls\nrm -rf build # jev-tripwire:confirmed build");
   // The original check reads one marker for the whole input, so two marked lines still block.
-  block("rm -rf dist # open-adhd:confirmed dist\nrm -rf build # open-adhd:confirmed build");
-  pass("git reset --hard HEAD~1 # open-adhd:confirmed HEAD~1");
-  block("# open-adhd:confirmed build\nrm -rf build");
-  block("rm -rf build # open-adhd:confirmed build\nrm -rf dist");
-  block("rm -rf build # open-adhd:confirmed build\ngit reset --hard");
-  for (const op of [";", "&&", "||", "|"]) block(`rm -rf build ${op} ls # open-adhd:confirmed build`);
-  block("rm -rf dist && rm -rf build # open-adhd:confirmed dist build");
-  block('echo "# open-adhd:confirmed build"; rm -rf build');
-  block("rm -rf build 'x # open-adhd:confirmed build'");
-  block("cat <<'EOF'\n# open-adhd:confirmed build\nEOF\nrm -rf build");
-  block("x=$(true # open-adhd:confirmed build\n); rm -rf build");
-  block("bash -c 'rm -rf build # open-adhd:confirmed build'");
-  block("rm -rf build/{a,b} # open-adhd:confirmed build/{a,b}", /cannot be determined/);
-  block("rm -rf build/*.o # open-adhd:confirmed build/*.o", /cannot be determined/);
-  block('rm -rf "$OUT" # open-adhd:confirmed $OUT', /forbidden target/);
-  for (const t of ["~", "/", "../x", "~root", "~+", "~-", os.homedir()]) block(`rm -rf ${t} # open-adhd:confirmed ${t}`, /forbidden target/);
-  block("cd ~ && rm -rf build # open-adhd:confirmed build", /forbidden target/);
-  block('cd "$(mktemp -d)" && rm -rf build # open-adhd:confirmed build', /forbidden target/);
-  pass("cd core 2>/dev/null && rm -rf build # open-adhd:confirmed build");
+  block("rm -rf dist # jev-tripwire:confirmed dist\nrm -rf build # jev-tripwire:confirmed build");
+  pass("git reset --hard HEAD~1 # jev-tripwire:confirmed HEAD~1");
+  block("# jev-tripwire:confirmed build\nrm -rf build");
+  block("rm -rf build # jev-tripwire:confirmed build\nrm -rf dist");
+  block("rm -rf build # jev-tripwire:confirmed build\ngit reset --hard");
+  for (const op of [";", "&&", "||", "|"]) block(`rm -rf build ${op} ls # jev-tripwire:confirmed build`);
+  block("rm -rf dist && rm -rf build # jev-tripwire:confirmed dist build");
+  block('echo "# jev-tripwire:confirmed build"; rm -rf build');
+  block("rm -rf build 'x # jev-tripwire:confirmed build'");
+  block("cat <<'EOF'\n# jev-tripwire:confirmed build\nEOF\nrm -rf build");
+  block("x=$(true # jev-tripwire:confirmed build\n); rm -rf build");
+  block("bash -c 'rm -rf build # jev-tripwire:confirmed build'");
+  block("rm -rf build/{a,b} # jev-tripwire:confirmed build/{a,b}", /cannot be determined/);
+  block("rm -rf build/*.o # jev-tripwire:confirmed build/*.o", /cannot be determined/);
+  block('rm -rf "$OUT" # jev-tripwire:confirmed $OUT', /forbidden target/);
+  for (const t of ["~", "/", "../x", "~root", "~+", "~-", os.homedir()]) block(`rm -rf ${t} # jev-tripwire:confirmed ${t}`, /forbidden target/);
+  block("cd ~ && rm -rf build # jev-tripwire:confirmed build", /forbidden target/);
+  block('cd "$(mktemp -d)" && rm -rf build # jev-tripwire:confirmed build', /forbidden target/);
+  pass("cd core 2>/dev/null && rm -rf build # jev-tripwire:confirmed build");
   // A cd may fail or be skipped: every directory it could leave the shell in counts.
-  block("cd core 2>/dev/null; cd .. && rm -rf build # open-adhd:confirmed build", /forbidden target/);
-  block("false && cd /; rm -rf build # open-adhd:confirmed build", /forbidden target/);
+  block("cd core 2>/dev/null; cd .. && rm -rf build # jev-tripwire:confirmed build", /forbidden target/);
+  block("false && cd /; rm -rf build # jev-tripwire:confirmed build", /forbidden target/);
   // A symlink inside the repository that leads outside it is resolved.
-  const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "open-adhd-out-")));
+  const outside = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "jev-tripwire-out-")));
   fs.mkdirSync(path.join(outside, "sub"));
   fs.symlinkSync(outside, path.join(d, "out-link"));
-  block("rm -rf out-link/sub # open-adhd:confirmed out-link/sub", /forbidden target/);
-  block("cd out-link && rm -rf sub # open-adhd:confirmed sub", /forbidden target/);
+  block("rm -rf out-link/sub # jev-tripwire:confirmed out-link/sub", /forbidden target/);
+  block("cd out-link && rm -rf sub # jev-tripwire:confirmed sub", /forbidden target/);
 });
 
 test("wrappers, interpreters and quoting cannot hide a destructive command", () => {
@@ -475,12 +474,12 @@ test("wrappers, interpreters and quoting cannot hide a destructive command", () 
     "bash -c 'git push --force origin main'", "echo 'git reset --hard' | sh", "sh <<< 'rm -rf build'",
     "eval \"$(printf 'rm -rf build')\"", "find . -name '*.o' -exec rm {} +", "printf . | xargs -I{} git -C {} reset --hard",
     "git -c alias.x='!rm -rf build' x", "git $'reset' --hard", "git branch -d -f main", "git push --force-with-lease --force origin main",
-    "psql -c 'TRUNCATE users'", "touch .openadhd/'off'", "export OPENADHD_OFF='1'",
+    "psql -c 'TRUNCATE users'", "touch .jev-tripwire/'off'", "export JEV_TRIPWIRE_OFF='1'",
     "/bin/r? -rf build", "X=rm; $X -rf ~", "echo " + "$(".repeat(300) + "rm -rf build" + ")".repeat(300),
   ]) assert.ok(bash(command).block, command);
   // awk code after -F, -v or -- is read by the new detector too.
   for (const command of ["awk -F: 'BEGIN { system(\"rm -rf ~\") }'", "awk -v x=1 -- '{ system(\"git reset --hard\") }' f"]) assert.ok(detect(command, d, d), command);
-  for (const command of ["bash -n -c 'rm -rf ~'", "echo 'rm -rf ~' | bash -n", "node script.mjs 'rm -rf ~'", "git push --force-with-lease origin main"]) {
+  for (const command of ["bash -n -c 'rm -rf ~'", "echo 'rm -rf ~' | bash -n", "node script.mjs 'rm -rf ~'", "git push --force-with-lease origin feat/x"]) {
     assert.deepEqual(bash(command), {}, command);
   }
 });
@@ -558,7 +557,7 @@ test("L3: when ps cannot run, a recorded live pid counts as running", (t) => {
   assert.ok(fs.existsSync(lockDir()));
 });
 
-test("L4: an entry open-adhd did not write holds the lock and is never removed", async (t) => {
+test("L4: an entry jev-tripwire did not write holds the lock and is never removed", async (t) => {
   clearLock();
   t.after(clearLock);
   fs.mkdirSync(lockDir(), { recursive: true });
@@ -640,7 +639,7 @@ test("when ps fails, the original heavy forms stay blocked and new forms wait fo
   assert.equal(k.runningHeavy()?.unavailable, true);
   assert.match(bash("npm run build").block, /process list could not be read/);
   assert.deepEqual(bash("pnpm -r build"), {});
-  assert.deepEqual(bash("open-adhd heavy run -- npm run build"), {});
+  assert.deepEqual(bash("jev-tripwire heavy run -- npm run build"), {});
 });
 
 test("new heavy forms block only on the lock, never on a prompt in the process list", (t) => {
@@ -788,7 +787,7 @@ test("the pre-tool check answers within its deadline when ps hangs, and blocks a
 function hook(command, env = process.env, format = "claude") {
   const t0 = performance.now();
   const payload = format === "agy" ? { toolCall: { name: "run_command", args: { CommandLine: command } }, cwd: d } : { tool_name: "Bash", tool_input: { command }, cwd: d };
-  const r = spawnSync(process.execPath, [new URL("./openadhd.mjs", import.meta.url).pathname, "hook", "--format", format, "PreToolUse"], {
+  const r = spawnSync(process.execPath, [new URL("./tripwire.mjs", import.meta.url).pathname, "hook", "--format", format, "PreToolUse"], {
     env, encoding: "utf8", timeout: 10000, input: JSON.stringify(payload),
   });
   return { out: r.stdout, ms: performance.now() - t0 };
@@ -916,7 +915,7 @@ function faultPreload(file, name, body = "() => { throw new Error('injected faul
 test("a failure in any layer of the shell check denies the call in both protocols; other calls stay open", () => {
   clearLock();
   const layers = [
-    ["state lookup", "state.mjs", "findRoot"],
+    ["state lookup", "state.mjs", "isOff"],
     ["original check", "guard.mjs", "legacyCheck"],
     ["lexer", "shell.mjs", "lex"],
     ["detector", "guard.mjs", "detect"],
@@ -935,20 +934,20 @@ test("a failure in any layer of the shell check denies the call in both protocol
   }
   // The direct check (Pi, OpenCode) blocks a shell call when the project lookup fails, and lets a write through.
   const program = `const { evaluateToolCall } = await import(${JSON.stringify(new URL("./policy.mjs", import.meta.url).href)});
-    process.stdout.write(JSON.stringify(["Bash", "Write"].map((tool) => evaluateToolCall({ tool, input: { command: "git status", file_path: "a.txt" }, cwd: ${JSON.stringify(d)}, blocksOnly: true }))));`;
-  const direct = spawnSync(process.execPath, ["--input-type=module", "-e", program], { env: faultPreload("state.mjs", "findRoot"), encoding: "utf8" });
+    process.stdout.write(JSON.stringify(["Bash", "Write"].map((tool) => evaluateToolCall({ tool, input: { command: "git status", file_path: "a.txt" }, cwd: ${JSON.stringify(d)} }))));`;
+  const direct = spawnSync(process.execPath, ["--input-type=module", "-e", program], { env: faultPreload("state.mjs", "isOff"), encoding: "utf8" });
   const [shell, write] = JSON.parse(direct.stdout);
   assert.match(shell.block, /could not check/);
   assert.deepEqual(write, {});
   // A call other than a shell call keeps failing open when the lookup fails.
-  const env = faultPreload("state.mjs", "findRoot");
-  const run = (format, payload) => spawnSync(process.execPath, [new URL("./openadhd.mjs", import.meta.url).pathname, "hook", "--format", format, "PreToolUse"], { env, encoding: "utf8", input: JSON.stringify(payload) }).stdout;
+  const env = faultPreload("state.mjs", "isOff");
+  const run = (format, payload) => spawnSync(process.execPath, [new URL("./tripwire.mjs", import.meta.url).pathname, "hook", "--format", format, "PreToolUse"], { env, encoding: "utf8", input: JSON.stringify(payload) }).stdout;
   assert.equal(run("claude", { tool_name: "Write", tool_input: { file_path: "a.txt", content: "" }, cwd: d }), "");
   assert.equal(run("agy", { toolCall: { name: "write_to_file", args: { TargetFile: "a.txt" } }, cwd: d }), '{"decision":"allow"}');
 });
 
 test("a PreToolUse payload the hook cannot read is denied in both protocols", () => {
-  const cli = new URL("./openadhd.mjs", import.meta.url).pathname;
+  const cli = new URL("./tripwire.mjs", import.meta.url).pathname;
   for (const input of ["", "{", "null", "[]", '"Bash"']) {
     assert.match(spawnSync(process.execPath, [cli, "hook", "PreToolUse"], { encoding: "utf8", input }).stdout, /"permissionDecision":"deny"/, input);
     assert.match(spawnSync(process.execPath, [cli, "hook", "--format", "agy", "PreToolUse"], { encoding: "utf8", input }).stdout, /"decision":"deny"/, input);
@@ -1096,11 +1095,11 @@ test("sh -c code that only prints its operands reads them as data", () => {
   }
 });
 
-test("a linked ~/.openadhd holds the heavy lock and nothing is written through it", async (t) => {
+test("a linked ~/.jev-tripwire holds the heavy lock and nothing is written through it", async (t) => {
   clearLock();
   const parent = path.dirname(lockDir());
   fs.rmSync(parent, { recursive: true, force: true });
-  const target = fs.mkdtempSync(path.join(HOME, "openadhd-target-"));
+  const target = fs.mkdtempSync(path.join(HOME, "tripwire-target-"));
   fs.symlinkSync(target, parent);
   t.after(() => fs.unlinkSync(parent));
   assert.equal(k.liveHeavy()?.unavailable, true);
@@ -1109,7 +1108,7 @@ test("a linked ~/.openadhd holds the heavy lock and nothing is written through i
   assert.match(bash("pnpm -r build").block, /one heavy job/);
 });
 
-test("a lock that gains an entry open-adhd did not write during a job is left in place and stays held", async (t) => {
+test("a lock that gains an entry jev-tripwire did not write during a job is left in place and stays held", async (t) => {
   clearLock();
   t.after(clearLock);
   const stray = path.join(lockDir(), "notes.txt");
@@ -1132,19 +1131,19 @@ test("a real command, a shell, eval, sh -c, a pipe into a shell and a write to a
 
 test("the confirm marker: the block text names the form that works, and a marker covers only the command it ends", () => {
   const text = bash("rm -rf build && git status --short").block;
-  assert.match(text, /with this command last and the marker at the very end: `# open-adhd:confirmed build`\./);
+  assert.match(text, /with this command last and the marker at the very end: `# jev-tripwire:confirmed build`\./);
   assert.match(text, /run any other command before it/);
   // The form the text describes passes: the other commands first, this command last, the marker at the very end ...
-  assert.deepEqual(bash("rm -rf build # open-adhd:confirmed build"), {});
-  assert.deepEqual(bash("git status --short && rm -rf build # open-adhd:confirmed build"), {});
-  assert.deepEqual(bash("git status --short\nrm -rf build # open-adhd:confirmed build"), {});
+  assert.deepEqual(bash("rm -rf build # jev-tripwire:confirmed build"), {});
+  assert.deepEqual(bash("git status --short && rm -rf build # jev-tripwire:confirmed build"), {});
+  assert.deepEqual(bash("git status --short\nrm -rf build # jev-tripwire:confirmed build"), {});
   // ... and the form that failed in the wild is still blocked, now with a text that does not promise it: the marker
   // follows only the last command, and a marker with more lines after it is not read.
-  assert.ok(bash("rm -rf build && git status --short # open-adhd:confirmed build").block);
-  assert.ok(bash("rm -rf build # open-adhd:confirmed build\ngit status --short").block);
-  assert.ok(bash("rm -rf build # open-adhd:confirmed build\nrm -rf dist").block);
+  assert.ok(bash("rm -rf build && git status --short # jev-tripwire:confirmed build").block);
+  assert.ok(bash("rm -rf build # jev-tripwire:confirmed build\ngit status --short").block);
+  assert.ok(bash("rm -rf build # jev-tripwire:confirmed build\nrm -rf dist").block);
   // The text of a marked-but-blocked line shows the target alone, not the marker it already carried.
-  assert.match(bash("rm -rf build # open-adhd:confirmed build\ngit status --short").block, /confirmed build`\./);
+  assert.match(bash("rm -rf build # jev-tripwire:confirmed build\ngit status --short").block, /confirmed build`\./);
 });
 
 test("the block text never runs a fragment of the command into the marker hint", () => {
@@ -1164,34 +1163,34 @@ test("a confirmed path with spaces matches when quoted or escaped; unconfirmed i
   const esc = sp.replace(/ /g, "\\ ");
   const run = (c) => bash(c, HOME);
   for (const command of [
-    `rm -rf "${sp}" # open-adhd:confirmed "${sp}"`,
-    `rm -rf '${sp}' # open-adhd:confirmed '${sp}'`,
-    `rm -rf ${esc} # open-adhd:confirmed ${esc}`,
-    `rm -rf ${esc} # open-adhd:confirmed "${sp}"`,
-    `rm -rf "${sp}" # open-adhd:confirmed ${esc}`,
+    `rm -rf "${sp}" # jev-tripwire:confirmed "${sp}"`,
+    `rm -rf '${sp}' # jev-tripwire:confirmed '${sp}'`,
+    `rm -rf ${esc} # jev-tripwire:confirmed ${esc}`,
+    `rm -rf ${esc} # jev-tripwire:confirmed "${sp}"`,
+    `rm -rf "${sp}" # jev-tripwire:confirmed ${esc}`,
     // Written without quotes, the whole marker is one literal target.
-    `rm -rf "${sp}" # open-adhd:confirmed ${sp}`,
-    `rm -rf "${sp}/" # open-adhd:confirmed "${sp}"`,
+    `rm -rf "${sp}" # jev-tripwire:confirmed ${sp}`,
+    `rm -rf "${sp}/" # jev-tripwire:confirmed "${sp}"`,
   ]) assert.deepEqual(run(command), {}, command);
   for (const command of [
     `rm -rf "${sp}"`,
     `rm -rf ${esc}`,
-    `rm -rf "${sp}" # open-adhd:confirmed "${path.dirname(sp)}"`,
-    `rm -rf "${sp}" # open-adhd:confirmed ${sp.split(" ")[0]}`,
-    `rm -rf "${sp}" # open-adhd:confirmed "${sp}x"`,
+    `rm -rf "${sp}" # jev-tripwire:confirmed "${path.dirname(sp)}"`,
+    `rm -rf "${sp}" # jev-tripwire:confirmed ${sp.split(" ")[0]}`,
+    `rm -rf "${sp}" # jev-tripwire:confirmed "${sp}x"`,
     // Two targets need both confirmed; the whole-marker reading does not stand for two words.
-    `rm -rf ${sp.split(" ")[0]} ${sp.split(" ")[1]} # open-adhd:confirmed "${sp}"`,
+    `rm -rf ${sp.split(" ")[0]} ${sp.split(" ")[1]} # jev-tripwire:confirmed "${sp}"`,
   ]) assert.match(run(command).block || "", /irreversible command/, command);
   // A marker holding a variable is never read as one literal path.
-  assert.match(run(`rm -rf "${sp}" # open-adhd:confirmed ${sp.replace("dsh", "$X")}`).block || "", /irreversible command/);
+  assert.match(run(`rm -rf "${sp}" # jev-tripwire:confirmed ${sp.replace("dsh", "$X")}`).block || "", /irreversible command/);
   // Review round 1 (Neon): the whole marker is never folded ("a /.." is not "."), and a redirect is not a target.
-  assert.ok(bash("find . -delete # open-adhd:confirmed a /..").block);
-  assert.ok(bash("rm -rf secret # open-adhd:confirmed foo /../secret").block);
-  assert.ok(bash("rm -rf secret # open-adhd:confirmed foo\t/../secret").block);
-  assert.match(bash("rm -rf build > ~/.zshrc # open-adhd:confirmed build").block || "", /forbidden target/);
-  assert.ok(bash("rm -rf build 2>~/.zshrc # open-adhd:confirmed build").block);
+  assert.ok(bash("find . -delete # jev-tripwire:confirmed a /..").block);
+  assert.ok(bash("rm -rf secret # jev-tripwire:confirmed foo /../secret").block);
+  assert.ok(bash("rm -rf secret # jev-tripwire:confirmed foo\t/../secret").block);
+  assert.match(bash("rm -rf build > ~/.zshrc # jev-tripwire:confirmed build").block || "", /forbidden target/);
+  assert.ok(bash("rm -rf build 2>~/.zshrc # jev-tripwire:confirmed build").block);
   // PowerShell has no bash reading: a backslash is not an escape there, so the text reading stands.
-  assert.equal(legacyCheck('rm -rf build\\ /etc/passwd # open-adhd:confirmed "build /etc/passwd"', d, d, null)?.rule, "forbidden-delete");
+  assert.equal(legacyCheck('rm -rf build\\ /etc/passwd # jev-tripwire:confirmed "build /etc/passwd"', d, d, null)?.rule, "forbidden-delete");
 });
 
 test("a confirmed delete may name one non-Apple app bundle directly under /Applications, nothing else outside (papercut #662)", async (t) => {
@@ -1225,17 +1224,17 @@ test("a confirmed delete may name one non-Apple app bundle directly under /Appli
   fs.symlinkSync(path.join(apps, "Foo.app"), path.join(apps, "Alias.app"));
   Object.assign(APPS, { root: apps, on: true });
   const run = (c) => bash(c, r);
-  const confirmed = (target) => `rm -rf ${target} # open-adhd:confirmed ${target}`;
+  const confirmed = (target) => `rm -rf ${target} # jev-tripwire:confirmed ${target}`;
 
   for (const command of [
     confirmed(`${apps}/Foo.app`), confirmed(`"${apps}/Trilium Notes.app"`),
-    `rm -rf ${apps}/Trilium\\ Notes.app # open-adhd:confirmed "${apps}/Trilium Notes.app"`,
-    `sudo rm -rf ${apps}/Foo.app # open-adhd:confirmed ${apps}/Foo.app`,
-    `rm -r ${apps}/Foo.app # open-adhd:confirmed ${apps}/Foo.app`, `rm -rf -- ${apps}/Foo.app # open-adhd:confirmed ${apps}/Foo.app`,
+    `rm -rf ${apps}/Trilium\\ Notes.app # jev-tripwire:confirmed "${apps}/Trilium Notes.app"`,
+    `sudo rm -rf ${apps}/Foo.app # jev-tripwire:confirmed ${apps}/Foo.app`,
+    `rm -r ${apps}/Foo.app # jev-tripwire:confirmed ${apps}/Foo.app`, `rm -rf -- ${apps}/Foo.app # jev-tripwire:confirmed ${apps}/Foo.app`,
   ]) assert.deepEqual(run(command), {}, command);
   // Never without the marker, and the marker must name that exact bundle.
-  for (const command of [`rm -rf ${apps}/Foo.app`, `rm -rf "${apps}/Trilium Notes.app"`, `rm -rf ${apps}/Foo.app # open-adhd:confirmed ${apps}/Bar.app`,
-    `rm -rf ${apps}/Foo.app # open-adhd:confirmed ${apps}`]) assert.match(run(command).block || "", /irreversible command/, command);
+  for (const command of [`rm -rf ${apps}/Foo.app`, `rm -rf "${apps}/Trilium Notes.app"`, `rm -rf ${apps}/Foo.app # jev-tripwire:confirmed ${apps}/Bar.app`,
+    `rm -rf ${apps}/Foo.app # jev-tripwire:confirmed ${apps}`]) assert.match(run(command).block || "", /irreversible command/, command);
 
   // Every other path in or around the folder stays refused, confirmed or not.
   const refused = [
@@ -1243,15 +1242,15 @@ test("a confirmed delete may name one non-Apple app bundle directly under /Appli
     confirmed(`${apps}/Foo.app/Contents`), confirmed(`${apps}/Safari.app`), confirmed(`"${apps}/Mail Clone.app"`), confirmed(`${apps}/Utilities`),
     confirmed(`${apps}/.DS_Store`), confirmed(`${apps}/.Hidden.app`), confirmed(`${apps}/NoPlist.app`), confirmed(`${apps}/Missing.app`),
     confirmed(`${apps}/Evil.app`), confirmed(`${apps}/Evil.app/`), confirmed(`${apps}/Alias.app`), confirmed(`${apps}/../System`), confirmed(`${apps}/./Foo.app`),
-    confirmed(`${apps}//Foo.app`), confirmed(`${apps}/Foo.app/..`), `APP=${apps}/Foo.app; rm -rf "$APP" # open-adhd:confirmed $APP`,
-    `cd ${apps} && rm -rf * # open-adhd:confirmed *`, `cd ${apps} && rm -rf Foo.app # open-adhd:confirmed Foo.app`,
-    `find ${apps} -name Foo.app -delete # open-adhd:confirmed ${apps}`,
+    confirmed(`${apps}//Foo.app`), confirmed(`${apps}/Foo.app/..`), `APP=${apps}/Foo.app; rm -rf "$APP" # jev-tripwire:confirmed $APP`,
+    `cd ${apps} && rm -rf * # jev-tripwire:confirmed *`, `cd ${apps} && rm -rf Foo.app # jev-tripwire:confirmed Foo.app`,
+    `find ${apps} -name Foo.app -delete # jev-tripwire:confirmed ${apps}`,
     // Review round 1 (Neon): a trailing slash follows a link swapped in before rm runs; find may follow links inside.
-    confirmed(`${apps}/Foo.app/`), `mv ${apps}/Foo.app ${apps}/x && ln -s ${outsideDir} ${apps}/Foo.app && rm -rf ${apps}/Foo.app/ # open-adhd:confirmed ${apps}/Foo.app/`,
-    `find -L ${apps}/Foo.app -delete # open-adhd:confirmed ${apps}/Foo.app`, `find ${apps}/Foo.app -delete # open-adhd:confirmed ${apps}/Foo.app`,
-    `find ${apps}/Foo.app -exec rm -rf {} + # open-adhd:confirmed ${apps}/Foo.app`,
+    confirmed(`${apps}/Foo.app/`), `mv ${apps}/Foo.app ${apps}/x && ln -s ${outsideDir} ${apps}/Foo.app && rm -rf ${apps}/Foo.app/ # jev-tripwire:confirmed ${apps}/Foo.app/`,
+    `find -L ${apps}/Foo.app -delete # jev-tripwire:confirmed ${apps}/Foo.app`, `find ${apps}/Foo.app -delete # jev-tripwire:confirmed ${apps}/Foo.app`,
+    `find ${apps}/Foo.app -exec rm -rf {} + # jev-tripwire:confirmed ${apps}/Foo.app`,
     // Review round 1 (Opus): only rm may name a bundle (rimraf --glob reads patterns), and a name is never a pattern.
-    `rimraf ${apps}/Foo.app # open-adhd:confirmed ${apps}/Foo.app`, `sudo rimraf --glob '${apps}/!(Foo).app' # open-adhd:confirmed '${apps}/!(Foo).app'`,
+    `rimraf ${apps}/Foo.app # jev-tripwire:confirmed ${apps}/Foo.app`, `sudo rimraf --glob '${apps}/!(Foo).app' # jev-tripwire:confirmed '${apps}/!(Foo).app'`,
     confirmed(`'${apps}/!(Foo).app'`),
     confirmed(`${apps}/foo.app`), confirmed(`${apps}/safari.app`), confirmed(`${apps}/Tricky.app`), confirmed(`${apps}/Number.app`), confirmed(`${apps}/LinkedPlist.app`),
   ];
@@ -1262,7 +1261,7 @@ test("a confirmed delete may name one non-Apple app bundle directly under /Appli
     "/Applications/Utilities", "/Applications/../System", "/System/Applications/Mail.app", "/Library"]) {
     assert.match(run(confirmed(target)).block || "", /forbidden target|cannot be determined/, target);
   }
-  assert.match(run("cd /Applications && rm -rf * # open-adhd:confirmed *").block || "", /forbidden target|cannot be determined/);
+  assert.match(run("cd /Applications && rm -rf * # jev-tripwire:confirmed *").block || "", /forbidden target|cannot be determined/);
   // Off macOS (or switched off) nothing under the folder is let through.
   Object.assign(APPS, { root: apps, on: false });
   assert.match(run(confirmed(`${apps}/Foo.app`)).block || "", /forbidden target/);
@@ -1282,19 +1281,19 @@ test("a confirmed rm -rf may name a git-ignored folder of another work tree, not
   const wtLink = path.join(outsideDir, "wt-link");
   fs.symlinkSync(wt, wtLink);
   const run = (c) => bash(c, r);
-  const confirmed = (target) => `rm -rf ${target} # open-adhd:confirmed ${target}`;
+  const confirmed = (target) => `rm -rf ${target} # jev-tripwire:confirmed ${target}`;
   const cache = path.join(wt, ".next-pw-ss101");
 
-  for (const command of [confirmed(cache), confirmed(path.join(wt, "build")), `rm -rf -- ${cache} # open-adhd:confirmed ${cache}`,
-    `sudo rm -rf ${cache} # open-adhd:confirmed ${cache}`]) assert.deepEqual(run(command), {}, command);
-  for (const command of [`rm -rf ${cache}`, `rm -rf ${cache} # open-adhd:confirmed ${wt}/build`]) assert.match(run(command).block || "", /irreversible command/, command);
+  for (const command of [confirmed(cache), confirmed(path.join(wt, "build")), `rm -rf -- ${cache} # jev-tripwire:confirmed ${cache}`,
+    `sudo rm -rf ${cache} # jev-tripwire:confirmed ${cache}`]) assert.deepEqual(run(command), {}, command);
+  for (const command of [`rm -rf ${cache}`, `rm -rf ${cache} # jev-tripwire:confirmed ${wt}/build`]) assert.match(run(command).block || "", /irreversible command/, command);
 
   const refused = [
     confirmed(wt), confirmed(`${wt}/`), confirmed(`${wt}/src`), confirmed(`${wt}/dist`), confirmed(`${wt}/.next-nested`), confirmed(`${wt}/.next-link`),
     confirmed(`${wt}/x.log`), confirmed(`${cache}/`), confirmed(`${wt}/./.next-pw-ss101`), confirmed(`${wt}//.next-pw-ss101`), confirmed(`${cache}/../src`),
     confirmed(`${wt}/.next-*`), confirmed(`${wt}/{build,src}`), confirmed(`${wt}/.next-missing`), confirmed(`${wtLink}/.next-pw-ss101`),
-    `cd ${wt} && rm -rf .next-pw-ss101 # open-adhd:confirmed .next-pw-ss101`, `find ${cache} -delete # open-adhd:confirmed ${cache}`,
-    `rimraf ${cache} # open-adhd:confirmed ${cache}`, `C=${cache}; rm -rf "$C" # open-adhd:confirmed ${cache}`,
+    `cd ${wt} && rm -rf .next-pw-ss101 # jev-tripwire:confirmed .next-pw-ss101`, `find ${cache} -delete # jev-tripwire:confirmed ${cache}`,
+    `rimraf ${cache} # jev-tripwire:confirmed ${cache}`, `C=${cache}; rm -rf "$C" # jev-tripwire:confirmed ${cache}`,
   ];
   for (const command of refused) assert.match(run(command).block || "", /forbidden target|cannot be determined/, command);
 
@@ -1315,7 +1314,7 @@ test("a confirmed rm -rf may name a git-ignored folder of another work tree, not
   for (const target of [path.join(all, ".git"), path.join(all, ".worktrees"), path.join(all, ".deep"), path.join(all, "caf\u00e9"), lower]) {
     assert.match(run(confirmed(target)).block || "", /forbidden target|cannot be determined/, target);
   }
-  assert.match(run(`rm -rf $'${cache}' # open-adhd:confirmed ${cache}`).block || "", /forbidden target|cannot be determined/);
+  assert.match(run(`rm -rf $'${cache}' # jev-tripwire:confirmed ${cache}`).block || "", /forbidden target|cannot be determined/);
 
   // A work tree that is home, or holds home, lends nothing: home's own ignored folders stay outside.
   const above = path.dirname(HOME);
@@ -1348,25 +1347,25 @@ test("a confirmed rm -rf may name a session's own folder directly under ~/.cache
   fs.symlinkSync(outsideDir, path.join(hf, "linked"));
   fs.mkdirSync(path.join(hf, "My Copy"));
   const run = (c) => bash(c, r);
-  const confirmed = (target) => `rm -rf ${target} # open-adhd:confirmed ${target}`;
+  const confirmed = (target) => `rm -rf ${target} # jev-tripwire:confirmed ${target}`;
   const own = path.join(hf, "lp1213-swift");
 
   for (const command of [confirmed(own), confirmed(`"${own}"`), confirmed(path.join(hf, "hn43.bench_2")),
-    `rm -rf ${own} ${hf}/hn43.bench_2 # open-adhd:confirmed ${own} ${hf}/hn43.bench_2`]) assert.deepEqual(run(command), {}, command);
-  for (const command of [`rm -rf ${own}`, `rm -rf ${own} # open-adhd:confirmed ${hf}/hn43.bench_2`]) {
+    `rm -rf ${own} ${hf}/hn43.bench_2 # jev-tripwire:confirmed ${own} ${hf}/hn43.bench_2`]) assert.deepEqual(run(command), {}, command);
+  for (const command of [`rm -rf ${own}`, `rm -rf ${own} # jev-tripwire:confirmed ${hf}/hn43.bench_2`]) {
     assert.match(run(command).block || "", /irreversible command/, command);
   }
   const refused = [
     confirmed(hf), confirmed(`${hf}/`), confirmed("~/.cache/huggingface"), confirmed("~/.cache"), confirmed(`${hf}/hub`), confirmed(`${hf}/xet`),
     confirmed(`${hf}/hub/models--org--name`), confirmed(`${own}/blobs`), confirmed(`${hf}/.locks`), confirmed(`${hf}/token`), confirmed(`${hf}/linked`),
     confirmed(`${hf}/missing`), confirmed(`${hf}/*`), confirmed(`${hf}/lp*`), confirmed(`${own}/`), confirmed(`${hf}/./lp1213-swift`), confirmed(`${hf}/hub/../lp1213-swift/..`),
-    confirmed(`"${hf}/My Copy"`), confirmed("$HOME/.cache/huggingface/lp1213-swift"), `M=${own}; rm -rf "$M" # open-adhd:confirmed ${own}`,
+    confirmed(`"${hf}/My Copy"`), confirmed("$HOME/.cache/huggingface/lp1213-swift"), `M=${own}; rm -rf "$M" # jev-tripwire:confirmed ${own}`,
     // Review r1 (Neon): a ~/ path is never read, since bash may not expand the ~ (quoted, escaped) or HOME may be set again.
     confirmed("~/.cache/huggingface/lp1213-swift"), confirmed('"~/.cache/huggingface/lp1213-swift"'), confirmed("'~/.cache/huggingface/lp1213-swift'"),
     confirmed("\\~/.cache/huggingface/lp1213-swift"), `HOME=${outsideDir}; ${confirmed("~/.cache/huggingface/lp1213-swift")}`,
-    `export HOME=${outsideDir} && ${confirmed("~/.cache/huggingface/lp1213-swift")}`, `rm -rf $'${own}' # open-adhd:confirmed ${own}`,
-    `cd ${hf} && rm -rf lp1213-swift # open-adhd:confirmed lp1213-swift`, `find ${own} -delete # open-adhd:confirmed ${own}`,
-    `rimraf ${own} # open-adhd:confirmed ${own}`,
+    `export HOME=${outsideDir} && ${confirmed("~/.cache/huggingface/lp1213-swift")}`, `rm -rf $'${own}' # jev-tripwire:confirmed ${own}`,
+    `cd ${hf} && rm -rf lp1213-swift # jev-tripwire:confirmed lp1213-swift`, `find ${own} -delete # jev-tripwire:confirmed ${own}`,
+    `rimraf ${own} # jev-tripwire:confirmed ${own}`,
   ];
   for (const command of refused) assert.match(run(command).block || "", /forbidden target|cannot be determined/, command);
   // A cache folder that is itself a link lends nothing.
@@ -1413,14 +1412,14 @@ test("a confirmed rm -rf may name a Trash item, a cache item or a Workspace depe
   const linkedWs = path.join(ws, "linked"); fs.symlinkSync(app, linkedWs);
   mk(path.join(HOME, ".ssh")); mk(path.join(HOME, "Library", "Keychains"));
   const run = (c) => bash(c, r);
-  const confirmed = (target) => `rm -rf ${target} # open-adhd:confirmed ${target}`;
+  const confirmed = (target) => `rm -rf ${target} # jev-tripwire:confirmed ${target}`;
 
   for (const target of [path.dirname(tDir), tFile, cElectron, cBrew, path.join(caches, "Homebrew"), cSwc, cPip, nm, next, cargoTarget,
     path.join(ignored, "node_modules")]) assert.deepEqual(run(confirmed(target)), {}, target);
-  assert.deepEqual(run(`rm -rf ${nm} ${next} # open-adhd:confirmed ${nm} ${next}`), {});
-  assert.deepEqual(run(`sudo rm -rf ${nm} # open-adhd:confirmed ${nm}`), {});
+  assert.deepEqual(run(`rm -rf ${nm} ${next} # jev-tripwire:confirmed ${nm} ${next}`), {});
+  assert.deepEqual(run(`sudo rm -rf ${nm} # jev-tripwire:confirmed ${nm}`), {});
   // Unconfirmed, or confirmed for another target: still the irreversible block.
-  for (const command of [`rm -rf ${nm}`, `rm -rf ${nm} # open-adhd:confirmed ${next}`]) assert.match(run(command).block || "", /irreversible command/, command);
+  for (const command of [`rm -rf ${nm}`, `rm -rf ${nm} # jev-tripwire:confirmed ${next}`]) assert.match(run(command).block || "", /irreversible command/, command);
   const refused = [
     trash, `${trash}/`, tDir, path.join(trash, "linked"), `"${trash}/My Copy"`, path.join(trash, "missing"), `${trash}/*`,
     caches, path.join(HOME, "Library"), path.join(caches, "com.apple.Safari"), path.join(caches, "linked"), `${cElectron}/`,
@@ -1431,16 +1430,16 @@ test("a confirmed rm -rf may name a Trash item, a cache item or a Workspace depe
     path.join(HOME, ".ssh"), path.join(HOME, "Library", "Keychains"), HOME, "~/.Trash/notes.txt", "$HOME/.Trash/notes.txt", "~/Workspace/experiments/gui/node_modules",
     path.join(outsideDir),
   ].map(confirmed);
-  refused.push(`N=${nm}; rm -rf "$N" # open-adhd:confirmed ${nm}`, `cd ${app} && rm -rf node_modules # open-adhd:confirmed node_modules`,
-    `find ${nm} -delete # open-adhd:confirmed ${nm}`, `rm -rf ${nm} ${HOME}/.ssh # open-adhd:confirmed ${nm} ${HOME}/.ssh`);
+  refused.push(`N=${nm}; rm -rf "$N" # jev-tripwire:confirmed ${nm}`, `cd ${app} && rm -rf node_modules # jev-tripwire:confirmed node_modules`,
+    `find ${nm} -delete # jev-tripwire:confirmed ${nm}`, `rm -rf ${nm} ${HOME}/.ssh # jev-tripwire:confirmed ${nm} ${HOME}/.ssh`);
   for (const command of refused) assert.match(run(command).block || "", /forbidden target|cannot be determined/, command);
   // Review r1 (Neon) P0: only a lone command may name these; anything before it could swap a parent folder for a link.
   const swap = path.join(cPip, "Keychains");
   for (const command of [
-    `mv ${cPip} ${cPip}.bak && ln -s ${path.join(HOME, "Library")} ${cPip} && rm -rf ${swap} # open-adhd:confirmed ${swap}`,
+    `mv ${cPip} ${cPip}.bak && ln -s ${path.join(HOME, "Library")} ${cPip} && rm -rf ${swap} # jev-tripwire:confirmed ${swap}`,
     `true && ${confirmed(nm)}`, `true; ${confirmed(nm)}`, `true || ${confirmed(nm)}`, `ln -s ${HOME} ${nm}/x\n${confirmed(nm)}`,
-    `echo x | ${confirmed(nm)}`, `rm -rf ${nm} 2>/dev/null # open-adhd:confirmed ${nm}`, `rm -rf ${nm} $(true) # open-adhd:confirmed ${nm}`,
-    `bash -c 'rm -rf ${nm}' # open-adhd:confirmed ${nm}`, `ssh air 'rm -rf ${nm}' # open-adhd:confirmed ${nm}`,
+    `echo x | ${confirmed(nm)}`, `rm -rf ${nm} 2>/dev/null # jev-tripwire:confirmed ${nm}`, `rm -rf ${nm} $(true) # jev-tripwire:confirmed ${nm}`,
+    `bash -c 'rm -rf ${nm}' # jev-tripwire:confirmed ${nm}`, `ssh air 'rm -rf ${nm}' # jev-tripwire:confirmed ${nm}`,
   ]) assert.ok(run(command).block, command);
   // Review r1 P1: never the project or the folder the command starts in, or anything around them.
   assert.match(bash(confirmed(nm), path.join(nm, "left-pad")).block || "", /forbidden target/);
@@ -1453,4 +1452,109 @@ test("a search pattern with an escaped backtick reads as text; a backtick that b
     'grep -rn "SS_DONE\\`" bin', 'rg -n "\\$\\`" core', 'rg "\\`\\`\\`" README.md']) assert.deepEqual(bash(command, r), {}, command);
   // \\ is a literal backslash, so the backtick after it opens a command substitution that never closes: bash rejects it.
   assert.match(bash('rg -n "foo\\\\`" core', r).block || "", /not closed/);
+});
+
+// ---------- G-IRREVERSIBLE (ss-guard) folded into the guard ----------
+const confirmedRm = (target) => `rm -rf ${target} # jev-tripwire:confirmed ${target}`;
+
+test("gap 1: --force-with-lease on main or master needs the marker; on a feature branch it passes", () => {
+  for (const command of ["git push --force-with-lease origin main", "git push origin main --force-with-lease", "git push --force-with-lease origin HEAD:master",
+    "git push --force-with-lease=main:abc123 origin main", "git -C . push --force-with-lease origin refs/heads/main", "bash -c 'git push --force-with-lease origin main'",
+    "bash -c 'git push --force-with origin main'", "git push --force-w=main origin main",
+    "python3 -c \"import os; os.system('git push --force-with-lease origin main')\""]) {
+    assert.match(bash(command).block || "", /irreversible command: force push/, command);
+  }
+  for (const command of ["git push --force-with-lease origin feat/my-branch", "git push --force-with-lease origin main-fix", "git push origin main",
+    "git push --force-with-lease origin main # jev-tripwire:confirmed origin main"]) assert.deepEqual(bash(command), {}, command);
+});
+
+test("gap 2: supabase db reset needs the marker, with or without a package runner", () => {
+  for (const command of ["supabase db reset", "npx supabase db reset", "bunx supabase db reset --linked", "pnpx supabase db reset", "npx supabase --workdir x db reset",
+    "bash -c 'supabase db reset'", "python3 -c \"import os; os.system('supabase db reset')\""]) {
+    assert.match(bash(command).block || "", /irreversible command: DB reset/, command);
+  }
+  for (const command of ["supabase db push", "supabase db diff", "echo supabase db reset", "rg 'supabase db reset' docs",
+    "npx supabase db reset # jev-tripwire:confirmed local db"]) assert.deepEqual(bash(command), {}, command);
+});
+
+test("gap 3: a bare TRUNCATE through a DB client, supabase db included, needs the marker; TRUNCATE inside a string does not", () => {
+  for (const command of ["psql -c 'TRUNCATE users'", "mysql -e 'truncate table t'", "sqlite3 a.db 'truncate t'", "supabase db query 'TRUNCATE users'",
+    "echo 'TRUNCATE users;' | supabase db query", "npx supabase db query \"truncate public.users\""]) {
+    assert.match(bash(command).block || "", /irreversible command: DB drop\/truncate/, command);
+  }
+  for (const command of ["supabase db query \"select 'truncate x'\"", "sqlite3 -noheader data.db \"select sql from sqlite_schema where sql like '%truncate log%'\""]) {
+    assert.deepEqual(bash(command), {}, command);
+  }
+});
+
+test("gap 4: data stores and the ss-work core cannot be confirmed away from outside; inside they still need the marker", () => {
+  const ss = path.join(HOME, "ss-work");
+  fs.mkdirSync(ss, { recursive: true });
+  execFileSync("git", ["init", "-q", ss]);
+  // Everything ignored but the tracked core, as in the real ss-work: without the protected list each ignored folder
+  // below would pass as ignoredBuildDir.
+  fs.writeFileSync(path.join(ss, ".gitignore"), "/*\n!/rules/\n!/infra/\n!/bin/\n!/.gitignore\n");
+  const dirs = ["reports/orch", "squads/lane-a/scratch/item-1", "squads/lane-a/notes", "state/x", "rules", "bin"];
+  for (const dir of dirs) fs.mkdirSync(path.join(ss, dir), { recursive: true });
+  const wt = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "data-wt-")));
+  execFileSync("git", ["init", "-q", wt]);
+  fs.writeFileSync(path.join(wt, ".gitignore"), "*\n");
+  for (const dir of ["pgdata", "postgres/data", "convex_data", "cache.db", "local.sqlite", "build"]) fs.mkdirSync(path.join(wt, dir), { recursive: true });
+
+  for (const target of [ss, path.join(ss, "reports"), path.join(ss, "reports/orch"), path.join(ss, "rules"), path.join(ss, "bin"),
+    path.join(ss, "squads"), path.join(ss, "squads/lane-a"), path.join(ss, "squads/lane-a/scratch"), path.join(ss, "squads/lane-a/notes"),
+    ...["pgdata", "postgres/data", "convex_data", "cache.db", "local.sqlite"].map((p) => path.join(wt, p)), "~/ss-work/rules"]) {
+    assert.match(bash(confirmedRm(target)).block || "", /forbidden target/, target);
+    assert.equal(k.protectedTarget(target), target !== "~/ss-work/rules", target);
+  }
+  // PR 1: an item inside a lane's scratch folder, and other ignored build folders, still pass.
+  for (const target of [path.join(ss, "squads/lane-a/scratch/item-1"), path.join(ss, "state/x"), path.join(wt, "build")]) {
+    assert.deepEqual(bash(confirmedRm(target)), {}, target);
+  }
+  // Inside ss-work or the data repo the marker is still needed, and enough.
+  for (const [cwd, target] of [[ss, "reports/orch"], [wt, "pgdata"], [wt, "cache.db"]]) {
+    assert.match(bash(`rm -rf ${target}`, cwd).block || "", /irreversible command: rm -rf/, target);
+    assert.deepEqual(bash(confirmedRm(target), cwd), {}, target);
+  }
+});
+
+test("gap 5: shell commands inside codemode and eval scripts are checked; prose and other strings are not", () => {
+  const code = (c, tool = "codemode") => k.evaluateToolCall({ tool, input: { code: c }, cwd: d });
+  assert.match(code('await tools.bash({ command: "git push --force origin main" });').block || "", /force push/);
+  assert.match(code("await tools.bash({command: `npx supabase db reset`});").block || "", /DB reset/);
+  assert.match(code("await tools.bash({command: 'ls'}); await tools.bash({command: 'git reset --hard'});").block || "", /git reset --hard/);
+  assert.match(k.evaluateToolCall({ tool: "codemode", input: { command: "git reset --hard" }, cwd: d }).block || "", /git reset --hard/);
+  assert.match(code("const d = 'x'; await tools.bash({ command: `rm -rf ${d}` });").block || "", /forbidden target/);
+  assert.match(k.evaluateToolCall({ tool: "eval", input: { cells: [{ code: 'await tools.bash({ "command": "rm -rf ~" })' }] }, cwd: d }).block || "", /forbidden target/);
+  assert.match(k.hookResponse("PreToolUse", { cwd: d, tool_name: "codemode", tool_input: { code: 'tools.bash({ command: "supabase db reset" })' } })
+    .hookSpecificOutput.permissionDecisionReason, /DB reset/);
+  for (const c of ['await tools.bash({ command: "git status" }); const note = "rm -rf ~";', 'const probes = [["doc", "bash", { command: "printf \\"rm -rf /\\\\n\\"" }]];',
+    "await tools.read({ path: 'a.md' });", 'await tools.bash({ command: "rm -rf build # jev-tripwire:confirmed build" });']) assert.deepEqual(code(c), {}, c);
+});
+
+test("PR 1: a bare or wrong marker is answered with the exact marker to add", () => {
+  for (const command of ["rm -rf build # jev-tripwire:confirmed", "rm -rf build # jev-tripwire:confirmed dist"]) {
+    assert.ok((bash(command).block || "").includes("`# jev-tripwire:confirmed build`"), command);
+  }
+});
+
+test("ss-guard G-IRREVERSIBLE cases (ss-guard.cases.ts 110-119) hold here", () => {
+  // expectMatch true there: blocked here.
+  for (const command of ["git push --force origin main", "git -C ~/project/sangsae push origin main -f", "npx supabase db reset",
+    'psql "$DB_URL" -c "DROP TABLE users;"', "rm -rf ~/ss-work/rules"]) assert.ok(bash(command).block, command);
+  // expectMatch false there: here a recursive delete still needs the marker in its own project, and then passes.
+  const proj = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sangsae-")));
+  execFileSync("git", ["init", "-q", proj]);
+  for (const dir of ["node_modules/x", "web-next/dist"]) fs.mkdirSync(path.join(proj, dir), { recursive: true });
+  for (const target of [path.join(proj, "node_modules"), path.join(proj, "web-next/dist")]) {
+    assert.ok(bash(`rm -rf ${target}`, proj).block, target);
+    assert.deepEqual(bash(confirmedRm(target), proj), {}, target);
+  }
+  assert.deepEqual(bash("git push --force-with-lease origin feat/my-branch"), {});
+  const ss = path.join(HOME, "ss-work");
+  fs.mkdirSync(path.join(ss, "squads/lane-aa/scratch"), { recursive: true });
+  assert.deepEqual(bash(confirmedRm("squads/lane-aa/scratch"), ss), {}, "inside ss-work the marker is enough");
+  // Stricter here: a lane's scratch folder is protected from outside, and a variable delete target is never confirmable.
+  assert.match(bash(confirmedRm(path.join(ss, "squads/lane-aa/scratch"))).block || "", /forbidden target/);
+  assert.match(bash('home=$(mktemp -d); rm -rf "$home"').block || "", /forbidden target|cannot be determined/);
 });
