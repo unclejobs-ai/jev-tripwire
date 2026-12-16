@@ -272,13 +272,13 @@ function jsString(lit) {
 }
 /**
  * The shell commands a codemode/eval script passes as a `command` string literal (`tools.bash({ command: "…" })`),
- * read from `code` and `cells[].code`. Prose and strings for other tools are not read; a command held in a variable is
- * not seen.
+ * read from `code` and `cells[].code`, plus a plain `command` field (commandOf). Prose and strings for other tools are
+ * not read; a command held in a variable is not seen.
  */
 export function codeCommands(input) {
   if (!input || typeof input !== "object") return [];
   const codes = [input.code, ...(Array.isArray(input.cells) ? input.cells.map((c) => c?.code) : [])].filter((c) => typeof c === "string");
-  return codes.flatMap((code) => [...code.matchAll(CODE_COMMAND)].map((m) => jsString(m[1]))).filter((c) => c.trim());
+  return [commandOf(input), ...codes.flatMap((code) => [...code.matchAll(CODE_COMMAND)].map((m) => jsString(m[1])))].filter((c) => c.trim());
 }
 export function patchPaths(text) {
   const out = [];

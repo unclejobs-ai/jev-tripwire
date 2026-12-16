@@ -1189,8 +1189,8 @@ class Detector {
     if (sub === "clean" && has(/^--f(o(r(ce?)?)?)?$/, "f") && !dry) { what = "git clean -f"; targets = []; }
     if (sub === "push" && !dry) {
       if (has(/^--f(o(r(ce?)?)?)?$|^--mi(r(r(or?)?)?)?$/, "f") || plain.some((x) => x.value.startsWith("+"))) { what = "force push"; targets = plain; }
-      // --force-with-lease stays allowed on a feature branch, not on main or master.
-      else if (has(/^--force-with-lease(=|$)/) && plain.some((x) => /^(\S*:)?(refs\/heads\/)?(main|master)$/.test(x.value))) { what = "force push"; targets = plain; }
+      // --force-with-lease (also abbreviated) stays allowed on a feature branch, not on main or master.
+      else if (has(/^--force-w(i(t(h(-(l(e(a(se?)?)?)?)?)?)?)?)?(=|$)/) && plain.some((x) => /^(\S*:)?(refs\/heads\/)?(main|master)$/.test(x.value))) { what = "force push"; targets = plain; }
       else if (has(/^--del(e(te?)?)?$/, "d") || plain.some((x) => /^:./.test(x.value))) { what = "delete remote branch"; targets = plain; }
     }
     if (sub === "branch" && (has(/^-D$/, "D") || (has(/^--del(e(te?)?)?$/, "d") && has(/^--f(o(r(ce?)?)?)?$/, "f")))) { what = "git branch -D"; targets = plain; }

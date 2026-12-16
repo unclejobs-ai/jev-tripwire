@@ -1460,6 +1460,7 @@ const confirmedRm = (target) => `rm -rf ${target} # jev-tripwire:confirmed ${tar
 test("gap 1: --force-with-lease on main or master needs the marker; on a feature branch it passes", () => {
   for (const command of ["git push --force-with-lease origin main", "git push origin main --force-with-lease", "git push --force-with-lease origin HEAD:master",
     "git push --force-with-lease=main:abc123 origin main", "git -C . push --force-with-lease origin refs/heads/main", "bash -c 'git push --force-with-lease origin main'",
+    "bash -c 'git push --force-with origin main'", "git push --force-w=main origin main",
     "python3 -c \"import os; os.system('git push --force-with-lease origin main')\""]) {
     assert.match(bash(command).block || "", /irreversible command: force push/, command);
   }
@@ -1522,6 +1523,7 @@ test("gap 5: shell commands inside codemode and eval scripts are checked; prose 
   assert.match(code('await tools.bash({ command: "git push --force origin main" });').block || "", /force push/);
   assert.match(code("await tools.bash({command: `npx supabase db reset`});").block || "", /DB reset/);
   assert.match(code("await tools.bash({command: 'ls'}); await tools.bash({command: 'git reset --hard'});").block || "", /git reset --hard/);
+  assert.match(k.evaluateToolCall({ tool: "codemode", input: { command: "git reset --hard" }, cwd: d }).block || "", /git reset --hard/);
   assert.match(code("const d = 'x'; await tools.bash({ command: `rm -rf ${d}` });").block || "", /forbidden target/);
   assert.match(k.evaluateToolCall({ tool: "eval", input: { cells: [{ code: 'await tools.bash({ "command": "rm -rf ~" })' }] }, cwd: d }).block || "", /forbidden target/);
   assert.match(k.hookResponse("PreToolUse", { cwd: d, tool_name: "codemode", tool_input: { code: 'tools.bash({ command: "supabase db reset" })' } })
