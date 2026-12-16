@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Builds the README diagrams and demo captures (dark + light) into assets/. Monochrome, transparent background, no dependencies.
-// The demo text is copied from real runs: Claude Code hook output and a Pi session in a throwaway repo and HOME.
+// The demo text is copied from real Claude Code hook output in a throwaway repo and HOME.
 // Usage: node scripts/build-diagrams.mjs
 import fs from "node:fs";
 import path from "node:path";
@@ -52,24 +52,11 @@ function term(t, head, label, rows) {
     kit(t).head(24, 28, head) + "\n" + '<rect x="24.5" y="44.5" width="671" height="' + (h - 53) + '" rx="10" fill="' + t.fg + '" fill-opacity="0.04" stroke="' + t.fg + '" stroke-opacity="0.22"/>\n' + body.join("\n") + "\n</svg>\n";
 }
 const DEMOS = {
-  "demo-resume": ["NEXT SESSION · PI RESUME PICKER", "Pi asks 'Resume thread?' with the last unfinished thread and three choices: Continue, Done, Drop", [
-    ["", "Resume thread?                                                  1 open"], ["", ""],
-    ["b", "Ship the inbox v1 slice: list, read and…"], ["m", "today · inbox-app"], ["", ""],
-    ["m", "Esc  Later (116s)"], ["", ""],
-    ["b", "→ Continue  ·  Keep open"], ["", "  Done  ·  Mark finished"], ["", "  Drop  ·  Close unfinished"], ["", ""],
-    ["m", "after Done:"], ["", "✓ closed · Ship the inbox v1 slice: list, read and…"],
-  ]],
-  "demo-pull": ["MID-TASK PULL → PARK · CLAUDE CODE", "A mid-task pull toward Svelte gets a one-line note naming the current thread, and is parked in one command", [
-    ["b", "› Ship the inbox v1 slice: list, read and archive messages"], ["m", "  (becomes this session's thread)"], ["", ""],
-    ["b", "› should we rewrite the UI in Svelte first? found a new framework that looks great"],
-    ["", "  open-adhd · thread: Ship the inbox v1 slice: list, read and archive messages · park this instead? open-adhd park \"<idea>\""], ["", ""],
-    ["b", "$ open-adhd park \"Rewrite the UI in Svelte\""], ["", "Parked: Rewrite the UI in Svelte"],
-  ]],
   "demo-guard": ["GUARD · AGENT TOOL CALLS DENIED · CLAUDE CODE", "rm -rf on a home path is denied outright; a force push is denied until the agent shows the target and confirms it", [
     ["b", "agent ▸ rm -rf ~/code"],
-    ["", "  ✗ open-adhd (forbidden target: ~/code) — filesystem root, home, outside-project paths, or unexpanded variables cannot be confirmed away by an agent. Ask the user to run it directly."], ["", ""],
+    ["", "  ✗ jev-tripwire (forbidden target: ~/code) — filesystem root, home, outside-project paths, or unexpanded variables cannot be confirmed away by an agent. Ask the user to run it directly."], ["", ""],
     ["b", "agent ▸ git push --force origin main"],
-    ["", "  ✗ open-adhd (irreversible command: force push) — first show the exact target (ls, git status, git log, SELECT count). Then re-run with this command last and the marker at the very end: `# open-adhd:confirmed origin main`. …"],
+    ["", "  ✗ jev-tripwire (irreversible command: force push) — first show the exact target (ls, git status, git log, SELECT count). Then re-run with this command last and the marker at the very end: `# jev-tripwire:confirmed origin main`. …"],
   ]],
 };
 const svg = (h, label, k, body) => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 ' + h + '" width="720" height="' + h + '" role="img" aria-label="' + esc(label) + '">\n' + k.defs + "\n" + body.join("\n") + "\n</svg>\n";
@@ -80,7 +67,7 @@ const DIAGRAMS = {
     b.push(k.pill(24, 126, 88, "tool call"), k.arrow(118, 140, 142), k.pill(148, 126, 80, "guard", "focal"));
     b.push(k.curve(234, 140, 284, 70), k.pill(290, 56, 72, "safe"), k.arrow(368, 70, 594), k.pill(600, 56, 72, "runs"));
     b.push(k.arrow(234, 140, 284), k.pill(290, 126, 104, "irreversible"), k.arrow(400, 140, 420), k.pill(426, 126, 124, "show the target"), k.elbowUp(556, 140, 636, 84));
-    b.push(k.note(290, 176, "then re-run ending with  # open-adhd:confirmed <target>", "start", true));
+    b.push(k.note(290, 176, "then re-run ending with  # jev-tripwire:confirmed <target>", "start", true));
     b.push(k.curve(234, 140, 284, 224), k.pill(290, 210, 196, "root · home · outside project"), k.arrow(492, 224, 566), k.pill(572, 210, 100, "human only", "hatch"));
     b.push(k.note(290, 256, "an agent cannot confirm these", "start"));
     return svg(276, "Guard flow: safe commands run; irreversible ones need the target shown and confirmed; root, home, and outside paths are human only", k, b);
