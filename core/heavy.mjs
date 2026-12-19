@@ -38,7 +38,8 @@ const VALUE_FLAGS = {
   pnpm: /^(--filter|-F|-C|--dir|--workspace|--reporter|--loglevel)$/,
   yarn: /^(--cwd|--mutex|--cache-folder|--modules-folder)$/,
 };
-const WRAP = /^(env|nohup|nice|time|exec|command)$/;
+const WRAP = /^(env|nohup|nice|time|exec|command|timeout|gtimeout)$/;
+const TIMEOUT_VALUE = /^(-s|-k|--signal|--kill-after)$/;
 
 /** True when a command (words with a `value`) is a heavy build or test run, also behind node/npx/package-manager flags. */
 export function isHeavyCommand(args) {
@@ -53,14 +54,24 @@ export function isHeavyCommand(args) {
     }
     return j;
   };
+  let leading = true;
   for (let i = 0; i < names.length; i++) {
     const launcher = names[i];
-    if (i === 0 && WRAP.test(launcher)) {
+    if (leading && WRAP.test(launcher)) {
       let j = i + 1;
-      while (j < words.length && (words[j].startsWith("-") || /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[j]))) j += words[j] === "-n" ? 2 : 1;
+      if (/^g?timeout$/.test(launcher)) {
+        while (j < words.length && words[j].startsWith("-") && words[j] !== "-") {
+          if (words[j] === "--") { j++; break; }
+          j += TIMEOUT_VALUE.test(words[j]) ? 2 : 1;
+        }
+        j++; // duration operand
+      } else {
+        while (j < words.length && (words[j].startsWith("-") || /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[j]))) j += words[j] === "-n" ? 2 : 1;
+      }
       i = j - 1;
       continue;
     }
+    leading = false;
     if (heavyAt(i)) return true;
     if (!(launcher in VALUE_FLAGS)) return false;
     let j = skipFlags(i + 1, launcher);
@@ -242,7 +253,7 @@ export function runningHeavy(selfPid = process.pid, deadline) {
     const m = l.trim().match(/^(\d+)\s+(\d+)\s+(.*)$/);
     if (!m || Number(m[1]) === selfPid || Number(m[2]) === selfPid) continue;
     if (/(jev-tripwire|tripwire\.mjs)\s+hook/.test(m[3])) continue;
-    if (LEGACY_HEAVY.some((re) => re.test(m[3]))) return { pid: Number(m[1]), cmd: m[3].slice(0, 120), at: "running" };
+    if (LEGACY_HEAVY.some((re) => re.test(m[3]))) return { pid: Number(m[1]), cmd: m[3].slice(0, 200), at: "running" };
   }
   return null;
 }

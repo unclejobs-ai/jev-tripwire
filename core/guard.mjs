@@ -1454,13 +1454,54 @@ export function detect(cmd, cwd, root, lx = lex(cmd), stats = {}, lenient = fals
   }
 }
 
-/** Simple commands of a shell text (top level, from `lx` when given, and substitutions), for heavy-job detection. */
+// Extract the command string from `sh|bash|zsh -c "..."` (also behind timeout/gtimeout/env), ignoring `-n`.
+function shellDashC(words) {
+  let i = 0;
+  while (i < words.length) {
+    const name = path.posix.basename(words[i].value);
+    if (name === "timeout" || name === "gtimeout") { i = skipOptions(words, i + 1, "sk", ["signal", "kill-after"]) + 1; continue; }
+    if (name === "env") {
+      i++;
+      while (i < words.length && (words[i].value.startsWith("-") || /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i].value))) {
+        if (words[i].value === "--") { i++; break; }
+        i++;
+      }
+      continue;
+    }
+    if (!/^(sh|bash|zsh)$/.test(name)) return "";
+    let cmode = false, noexec = false, j = i + 1;
+    while (j < words.length) {
+      const v = words[j].value;
+      if (v === "--" || v === "-") { j++; break; }
+      if (/^[-+][a-zA-Z]+$/.test(v)) {
+        let extra = 0;
+        for (let k = 1; k < v.length; k++) {
+          if (v[k] === "o" || v[k] === "O") extra++;
+          else if (v[k] === "c" && v[0] === "-") cmode = true;
+          else if (v[k] === "n") noexec = v[0] === "-";
+        }
+        j += 1 + extra;
+        continue;
+      }
+      if (v.startsWith("--")) { j += /^--(rcfile|init-file)$/.test(v) ? 2 : 1; continue; }
+      break;
+    }
+    return cmode && !noexec ? words[j]?.value || "" : "";
+  }
+  return "";
+}
+
+/** Simple commands of a shell text (top level, from `lx` when given, `sh -c` strings, and substitutions), for heavy-job detection. */
 export function commandWords(cmd, lx = lex(cmd)) {
   const out = [];
   const visit = (cmds, depth) => {
     if (depth > 4) return;
     for (const c of cmds) {
-      if (c.words.length && !c.header) out.push(c.words);
+      if (c.words.length && !c.header) {
+        out.push(c.words);
+        const inner = shellDashC(c.words);
+        if (inner) visit(lex(inner, true).cmds, depth + 1);
+      }
       for (const w of c.words) for (const s of w.subs) visit(lex(s, true).cmds, depth + 1);
     }
   };
