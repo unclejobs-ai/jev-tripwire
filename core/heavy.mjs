@@ -38,8 +38,64 @@ const VALUE_FLAGS = {
   pnpm: /^(--filter|-F|-C|--dir|--workspace|--reporter|--loglevel)$/,
   yarn: /^(--cwd|--mutex|--cache-folder|--modules-folder)$/,
 };
-const WRAP = /^(env|nohup|nice|time|exec|command|timeout|gtimeout)$/;
-const TIMEOUT_VALUE = /^(-s|-k|--signal|--kill-after)$/;
+// Wrappers skipped before the real command, with their short and long option flags that take a separate value.
+export const WRAP_VALUE = {
+  sudo: ["ugCDprtTURh", ["user", "group", "close-from", "chdir", "host", "prompt", "chroot", "role", "type", "command-timeout", "other-user"]],
+  time: ["fo", ["format", "output"]],
+  nice: ["n", ["adjustment"]],
+  ionice: ["cnpPu", ["class", "classdata", "pid", "pgid", "uid"]],
+  setsid: ["", []],
+  stdbuf: ["ioe", ["input", "output", "error"]],
+  caffeinate: ["tw", []],
+  xargs: ["IJLnPsEdaRS", ["max-args", "max-procs", "delimiter", "arg-file", "max-chars", "process-slot-var"]],
+  exec: ["a", []],
+  env: ["uCS", ["unset", "chdir", "split-string"]],
+  timeout: ["sk", ["signal", "kill-after"]],
+  gtimeout: ["sk", ["signal", "kill-after"]],
+  script: ["tFTEIOBo", ["log-io", "log-in", "log-out", "log-timing", "timing", "echo", "logging-format", "output-limit"]],
+  nohup: ["", []],
+  command: ["", []],
+};
+const WRAP_OPERAND = /^(g?timeout|script)$/;
+const WRAP_ENV = /^(env|sudo)$/;
+function shortTakesNext(v, short) {
+  for (let k = 1; k < v.length; k++) {
+    if (short.includes(v[k])) return k === v.length - 1;
+  }
+  return false;
+}
+/** Index of the first word after one leading wrapper (at `i`) and its options, assignments, and operand. */
+export function skipWrapArgs(words, i, launcher) {
+  const [short, long] = WRAP_VALUE[launcher];
+  const allowEnv = WRAP_ENV.test(launcher);
+  let j = i + 1;
+  while (j < words.length) {
+    const v = words[j];
+    if (v === "--") { j++; break; }
+    if (allowEnv && /^[A-Za-z_][A-Za-z0-9_]*=/.test(v)) { j++; continue; }
+    if (!v.startsWith("-") || v === "-") break;
+    if (v.startsWith("--")) {
+      const name = v.slice(2);
+      j += !name.includes("=") && long.includes(name) ? 2 : 1;
+    } else {
+      j += shortTakesNext(v, short) ? 2 : 1;
+    }
+  }
+  if (WRAP_OPERAND.test(launcher) && j < words.length) j++;
+  return j;
+}
+/** Index of the real command word after any consecutive leading wrappers. */
+export function unwrapIndex(words) {
+  let i = 0;
+  while (i < words.length) {
+    const launcher = path.posix.basename(words[i]);
+    if (!Object.hasOwn(WRAP_VALUE, launcher)) break;
+    const next = skipWrapArgs(words, i, launcher);
+    if (next <= i) break;
+    i = next;
+  }
+  return i;
+}
 
 /** True when a command (words with a `value`) is a heavy build or test run, also behind node/npx/package-manager flags. */
 export function isHeavyCommand(args) {
@@ -57,18 +113,10 @@ export function isHeavyCommand(args) {
   let leading = true;
   for (let i = 0; i < names.length; i++) {
     const launcher = names[i];
-    if (leading && WRAP.test(launcher)) {
-      let j = i + 1;
-      if (/^g?timeout$/.test(launcher)) {
-        while (j < words.length && words[j].startsWith("-") && words[j] !== "-") {
-          if (words[j] === "--") { j++; break; }
-          j += TIMEOUT_VALUE.test(words[j]) ? 2 : 1;
-        }
-        j++; // duration operand
-      } else {
-        while (j < words.length && (words[j].startsWith("-") || /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[j]))) j += words[j] === "-n" ? 2 : 1;
-      }
-      i = j - 1;
+    if (leading && Object.hasOwn(WRAP_VALUE, launcher)) {
+      const next = skipWrapArgs(words, i, launcher);
+      if (next <= i) return false;
+      i = next - 1;
       continue;
     }
     leading = false;

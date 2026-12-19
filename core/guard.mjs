@@ -11,6 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { DESTRUCTIVE, KILL_SWITCH_TOUCH, segments, forbiddenTarget, gitRoot, confirmableOutside } from "./commands.mjs";
 import { lex, decodeEscapes, ansiC, afterLeaders } from "./shell.mjs";
+import { WRAP_VALUE, skipWrapArgs, unwrapIndex } from "./heavy.mjs";
 
 /**
  * The original (text-based) shell check. Returns null or { rule, what, target }. `read` is the bash reading of the
@@ -1454,44 +1455,125 @@ export function detect(cmd, cwd, root, lx = lex(cmd), stats = {}, lenient = fals
   }
 }
 
-// Extract the command string from `sh|bash|zsh -c "..."` (also behind timeout/gtimeout/env), ignoring `-n`.
-function shellDashC(words) {
-  let i = 0;
-  while (i < words.length) {
-    const name = path.posix.basename(words[i].value);
-    if (name === "timeout" || name === "gtimeout") { i = skipOptions(words, i + 1, "sk", ["signal", "kill-after"]) + 1; continue; }
-    if (name === "env") {
-      i++;
-      while (i < words.length && (words[i].value.startsWith("-") || /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i].value))) {
-        if (words[i].value === "--") { i++; break; }
-        i++;
+function shellOpts(words, i) {
+  let cmode = false, noexec = false, j = i + 1;
+  while (j < words.length) {
+    const v = words[j].value;
+    if (v === "--" || v === "-") { j++; break; }
+    if (/^[-+][a-zA-Z]+$/.test(v)) {
+      let extra = 0;
+      for (let k = 1; k < v.length; k++) {
+        if (v[k] === "o" || v[k] === "O") extra++;
+        else if (v[k] === "c" && v[0] === "-") cmode = true;
+        else if (v[k] === "n") noexec = v[0] === "-";
       }
+      j += 1 + extra;
       continue;
     }
-    if (!/^(sh|bash|zsh)$/.test(name)) return "";
-    let cmode = false, noexec = false, j = i + 1;
-    while (j < words.length) {
-      const v = words[j].value;
-      if (v === "--" || v === "-") { j++; break; }
-      if (/^[-+][a-zA-Z]+$/.test(v)) {
-        let extra = 0;
-        for (let k = 1; k < v.length; k++) {
-          if (v[k] === "o" || v[k] === "O") extra++;
-          else if (v[k] === "c" && v[0] === "-") cmode = true;
-          else if (v[k] === "n") noexec = v[0] === "-";
-        }
-        j += 1 + extra;
-        continue;
-      }
-      if (v.startsWith("--")) { j += /^--(rcfile|init-file)$/.test(v) ? 2 : 1; continue; }
-      break;
+    if (v.startsWith("--")) {
+      if (v === "--noexec" || v === "--no-execute") noexec = true;
+      j += /^--(rcfile|init-file)$/.test(v) ? 2 : 1;
+      continue;
     }
-    return cmode && !noexec ? words[j]?.value || "" : "";
+    break;
+  }
+  return { cmode, noexec, next: j };
+}
+
+// Extract the command string from `sh|bash|zsh|dash|ksh|mksh|fish -c "..."`, `eval ...`, or `script -c "..."` (also behind wrappers), ignoring `-n`.
+function shellDashC(words) {
+  const vals = words.map((w) => w.value);
+  let i = 0;
+  while (i < words.length) {
+    const name = path.posix.basename(vals[i]);
+    if (name === "script") {
+      const [short, long] = WRAP_VALUE.script;
+      const call = wrapperCall(words, i + 1, short, long, "c", ["command"]);
+      if (call !== undefined) return call;
+    }
+    if (Object.hasOwn(WRAP_VALUE, name)) {
+      const next = skipWrapArgs(vals, i, name);
+      if (next <= i) return "";
+      i = next;
+      continue;
+    }
+    if (name === "eval") {
+      let j = i + 1;
+      if (vals[j] === "--") j++;
+      return vals.slice(j).join(" ");
+    }
+    if (!/^(sh|bash|zsh|dash|ksh|mksh|fish)$/.test(name)) return "";
+    const { cmode, noexec, next } = shellOpts(words, i);
+    return cmode && !noexec ? vals[next] || "" : "";
   }
   return "";
 }
 
-/** Simple commands of a shell text (top level, from `lx` when given, `sh -c` strings, and substitutions), for heavy-job detection. */
+// Extract sub-command word arrays from `find ... -exec|-execdir|-ok|-okdir <cmd> ;|+`.
+function findExecCommands(words) {
+  const vals = words.map((w) => w.value);
+  const start = unwrapIndex(vals);
+  if (path.posix.basename(vals[start] || "") !== "find") return [];
+  const out = [];
+  for (let i = start + 1; i < words.length; i++) {
+    if (!/^-(exec|execdir|ok|okdir)$/.test(vals[i])) continue;
+    let j = i + 1;
+    while (j < words.length && vals[j] !== ";" && vals[j] !== "+") j++;
+    if (j > i + 1) out.push(words.slice(i + 1, j));
+    i = j;
+  }
+  return out;
+}
+
+/** True when a command runs an opaque shell/eval/xargs/ssh/tmux/node -e/find -exec (or sudo -s/-i) that could hide a heavy job. */
+export function hasOpaqueHeavyRunner(lx) {
+  const jsValue = /^(-r|--require|--import|--loader|--experimental-loader|-C|--conditions|--title|--input-type|--env-file|--watch-path|--preload|--cwd|--config|-c|--import-map|--lock|--cert)$/;
+  const hasJsEval = (rest) => {
+    for (let k = 0; k < rest.length; k++) {
+      const v = rest[k];
+      if (v === "--" || !isOpt(v)) return false;
+      if (/^(-e|--eval|-p|--print|-pe|-ep)$/.test(v) || /^--(eval|print)=/.test(v)) return true;
+      if (jsValue.test(v)) k++;
+    }
+    return false;
+  };
+  const visit = (cmds, depth) => {
+    if (depth > 4) return false;
+    for (const c of cmds) {
+      if (c.words.length && !c.header) {
+        const vals = c.words.map((w) => w.value);
+        let i = 0;
+        while (i < vals.length) {
+          const name = path.posix.basename(vals[i]);
+          if (name === "sudo") {
+            for (let k = i + 1; k < vals.length && isOpt(vals[k]) && vals[k] !== "--"; k++) {
+              if (/^--(shell|login)$/.test(vals[k])) return true;
+              const sv = shortValue(vals[k], WRAP_VALUE.sudo[0]);
+              if (/[si]/.test(vals[k].slice(1, sv ? vals[k].length - sv.rest.length - 1 : vals[k].length))) return true;
+              if (sv && !sv.rest) k++;
+            }
+          }
+          if (name === "xargs") return true;
+          if (!Object.hasOwn(WRAP_VALUE, name)) break;
+          const next = skipWrapArgs(vals, i, name);
+          if (next <= i) break;
+          i = next;
+        }
+        const head = path.posix.basename(vals[i] || "");
+        const rest = vals.slice(i + 1);
+        if (SHELLS.has(head) && !shellOpts(c.words, i).noexec) return true;
+        if (/^(eval|xargs|ssh|tmux)$/.test(head)) return true;
+        if (/^(node|bun|deno)$/.test(head) && hasJsEval(rest)) return true;
+        if (head === "find" && rest.some((v) => /^-(exec|execdir|ok|okdir)$/.test(v))) return true;
+      }
+      for (const w of c.words) for (const s of w.subs) if (visit(lex(s, true).cmds, depth + 1)) return true;
+    }
+    return false;
+  };
+  return visit(lx.cmds, 0);
+}
+
+/** Simple commands of a shell text (top level, from `lx` when given, `sh -c`/`eval`/`find -exec` strings, and substitutions), for heavy-job detection. */
 export function commandWords(cmd, lx = lex(cmd)) {
   const out = [];
   const visit = (cmds, depth) => {
@@ -1501,6 +1583,11 @@ export function commandWords(cmd, lx = lex(cmd)) {
         out.push(c.words);
         const inner = shellDashC(c.words);
         if (inner) visit(lex(inner, true).cmds, depth + 1);
+        for (const sub of findExecCommands(c.words)) {
+          out.push(sub);
+          const subInner = shellDashC(sub);
+          if (subInner) visit(lex(subInner, true).cmds, depth + 1);
+        }
       }
       for (const w of c.words) for (const s of w.subs) visit(lex(s, true).cmds, depth + 1);
     }

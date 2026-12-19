@@ -676,10 +676,35 @@ test("heavy check reads commands, not quoted text, heredocs, or rg patterns (#10
     "timeout 240 npm run build",
     'sh -c "npm run build"',
     'timeout 240 sh -c "npm run build"',
+    "nohup sh -c 'npm run build' &",
+    "nohup bash -lc 'npm run build'",
+    "time sh -c 'npm run build'",
+    "time -p sh -c 'npm run build'",
+    "nice sh -c 'npm run build'",
+    "sudo sh -c 'npm run build'",
+    "sudo npm run build",
+    "sudo -u x npm run build",
+    "xargs -I{} npm run build",
+    "find . -exec npm run build \\;",
+    "ionice npm run build",
+    "ionice -c 3 npm run build",
+    "setsid npm run build",
+    "stdbuf -oL npm run build",
+    "caffeinate npm run build",
+    "caffeinate -i xcodebuild build",
+    "script -q /dev/null npm run build",
+    "eval 'npm run build'",
+    "dash -c 'npm run build'",
+    "fish -c 'npm run build'",
+    "ssh host 'npm run build'",
+    "tmux new 'npm run build'",
+    `node -e "require('child_process').execSync('npm run build')"`,
+    "sh <<EOF\nnpm run build\nEOF",
+    "cat <<EOF | sh\nnpm run build\nEOF",
   ]) {
     const res = bash(command);
-    assert.match(res.block, /one heavy job/, command);
-    assert.match(res.block, /bun run test:all/, command);
+    assert.match(res.block ?? "", /one heavy job/, command);
+    assert.match(res.block ?? "", /bun run test:all/, command);
   }
 });
 
