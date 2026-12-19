@@ -491,6 +491,8 @@ test("heavy commands behind launcher flags and wrappers are detected", () => {
     "node --env-file=.env ./node_modules/.bin/vite build", "npx -p next next build", "npx --package=next next build", "bunx next build",
     "pnpm --filter web build", "npm --prefix app run build", "yarn --cwd app build", "/usr/bin/env node /app/playwright test",
     "node cli.mjs --provider ghidra", "deno run /app/vite build", "/usr/bin/npm run build",
+    "timeout 240 npm run build", "timeout -s TERM -k 5 240 npm run build", "timeout --signal=KILL --kill-after 10 60 pnpm --filter web build",
+    "gtimeout 120 npm run build", "env FOO=1 timeout 240 npm run build",
   ]) assert.ok(heavy(command), command);
   for (const command of ["editor -p npm run build", "npm run lint; npm run build", "npm test", "npx playwright test --grep x", "next build --help"]) {
     assert.ok(!heavy(command), command);
@@ -654,6 +656,56 @@ test("new heavy forms block only on the lock, never on a prompt in the process l
   fs.mkdirSync(lockDir(), { recursive: true });
   fs.writeFileSync(path.join(lockDir(), "owner.json"), oldRecord({ pid: process.pid }));
   assert.match(bash("pnpm -r build").block, /one heavy job/);
+});
+
+test("heavy check reads commands, not quoted text, heredocs, or rg patterns (#1066)", (t) => {
+  clearLock();
+  t.after(clearLock);
+  const psLine = "77441 1 env SS_AGENT=c5-font-nonblocking /Users/unclejobs/ss-work/bin/ss-heavy bun run test:all";
+  setEnv(t, "GUARD_TEST_PS", psLine);
+  for (const command of [
+    "cat > $P/BRIEF-BUILD.md <<EOF\nGate: npm run build · vitest · npm run check:design (0 new).\nEOF",
+    'timeout 240 bin/ss-worker --label "CB-137·BUILD-1" --why "spec-bounded web-next build with tests; Codex blocked; flash default" -- "Read $P/BRIEF-BUILD.md"',
+    'timeout 20 rg -n -i "heavy_patterns|HEAVY|cargo|npm run build|worker" $J',
+    'bash -n -c "npm run build"',
+  ]) {
+    assert.deepEqual(bash(command), {}, command);
+  }
+  for (const command of [
+    "npm run build",
+    "timeout 240 npm run build",
+    'sh -c "npm run build"',
+    'timeout 240 sh -c "npm run build"',
+    "nohup sh -c 'npm run build' &",
+    "nohup bash -lc 'npm run build'",
+    "time sh -c 'npm run build'",
+    "time -p sh -c 'npm run build'",
+    "nice sh -c 'npm run build'",
+    "sudo sh -c 'npm run build'",
+    "sudo npm run build",
+    "sudo -u x npm run build",
+    "xargs -I{} npm run build",
+    "find . -exec npm run build \\;",
+    "ionice npm run build",
+    "ionice -c 3 npm run build",
+    "setsid npm run build",
+    "stdbuf -oL npm run build",
+    "caffeinate npm run build",
+    "caffeinate -i xcodebuild build",
+    "script -q /dev/null npm run build",
+    "eval 'npm run build'",
+    "dash -c 'npm run build'",
+    "fish -c 'npm run build'",
+    "ssh host 'npm run build'",
+    "tmux new 'npm run build'",
+    `node -e "require('child_process').execSync('npm run build')"`,
+    "sh <<EOF\nnpm run build\nEOF",
+    "cat <<EOF | sh\nnpm run build\nEOF",
+  ]) {
+    const res = bash(command);
+    assert.match(res.block ?? "", /one heavy job/, command);
+    assert.match(res.block ?? "", /bun run test:all/, command);
+  }
 });
 
 test("heavy run records its child and leaves a replacement owner's lock alone", async (t) => {

@@ -4,8 +4,8 @@ import path from "node:path";
 import { t } from "./i18n.mjs";
 import { isOff, logEvent, scopeOf, hash, fire, settle } from "./state.mjs";
 import { SHELL_TOOLS, WRITE_TOOLS, PATCH_TOOLS, CODE_TOOLS, segments, expandHome, commandOf, codeCommands, writeTargets } from "./commands.mjs";
-import { LEGACY_HEAVY, isHeavyCommand, runningHeavy, lockedHeavy, heavyLockDir } from "./heavy.mjs";
-import { legacyCheck, detect, commandWords } from "./guard.mjs";
+import { LEGACY_HEAVY, isHeavyCommand, runningHeavy, lockedHeavy, heavyLockDir, unwrapIndex } from "./heavy.mjs";
+import { legacyCheck, detect, commandWords, hasOpaqueHeavyRunner } from "./guard.mjs";
 import { lex } from "./shell.mjs";
 
 const CONFIRM_MARK = /#\s*jev-tripwire:confirmed\s+.+$/;
@@ -120,14 +120,34 @@ function shellCall(tName, cmd, cwd, deadline, session) {
   }
   // Until a command is known not to be heavy, an error blocks it, as the original check could have.
   try {
-    const legacyHeavy = segments(cmd).parts.some((seg) => !READ_ONLY_HEAD.test(seg) && LEGACY_HEAVY.some((re) => re.test(seg))) && !/\b(jev-tripwire|tripwire\.mjs)["']?\s+heavy\s+run\b/.test(cmd);
+    const noHeavyRun = !/\b(jev-tripwire|tripwire\.mjs)["']?\s+heavy\s+run\b/.test(cmd);
+    const rawLegacy = () => noHeavyRun && segments(cmd).parts.some((seg) => !READ_ONLY_HEAD.test(seg) && LEGACY_HEAVY.some((re) => re.test(seg)));
+    let parsedHeavy = false, legacyHeavy = false;
+    if (host === "powershell") {
+      legacyHeavy = rawLegacy();
+    } else {
+      const lx = read();
+      const cmds = commandWords(cmd, lx);
+      parsedHeavy = cmds.some((words) => isHeavyCommand(words));
+      const wordLegacy = cmds.some((words) => {
+        const vals = words.map((w) => w.value);
+        const start = unwrapIndex(vals);
+        if (start >= vals.length) return false;
+        const head = path.posix.basename(vals[start]);
+        if (READ_ONLY_HEAD.test(head)) return false;
+        const line = [head, ...vals.slice(start + 1)].join(" ");
+        return LEGACY_HEAVY.some((re) => re.exec(line)?.index === 0);
+      });
+      // (a) LEGACY_HEAVY on unwrapped command words + inner shell/eval strings; (b) fail closed on opaque runners when raw text matches.
+      legacyHeavy = noHeavyRun && (wordLegacy || ((parsedHeavy || hasOpaqueHeavyRunner(lx)) && rawLegacy()));
+    }
     // The original forms keep the original check (lock or process list); forms only the new reader sees block only on the lock.
-    if (legacyHeavy || (host !== "powershell" && commandWords(cmd, read()).some((words) => isHeavyCommand(words)))) {
+    if (legacyHeavy || parsedHeavy) {
       const live = legacyHeavy ? runningHeavy(process.pid, deadline) : lockedHeavy(deadline);
       if (live) {
         record({ rule: "heavy-block" });
         if (live.lockUnreadable) return { block: t("heavyLockBlock", { path: heavyLockDir() }) };
-        return { block: live.unavailable ? t("heavyScanBlock") : t("heavyBlock", { pid: live.pid, cmd: String(live.cmd).slice(0, 80) }) };
+        return { block: live.unavailable ? t("heavyScanBlock") : t("heavyBlock", { pid: live.pid, cmd: String(live.cmd).slice(0, 200) }) };
       }
     }
   } catch (e) {
